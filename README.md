@@ -17,7 +17,7 @@
 
 本分支的 Windows 安装包、Mac（Intel / Apple 芯片）ZIP、Docker（amd64 / arm64）离线镜像及部署文件统一发布在 **[本仓库 Releases](https://github.com/herozmy/OneDuo/releases)**。上方官网链接指向上游版本，不代表已包含飞牛适配。
 
-**电脑版 0.2.9**：[Windows / Mac 下载](https://github.com/herozmy/OneDuo/releases/tag/desktop-v0.2.9-fnos.1)新增飞牛 / 群晖选择和内置飞牛部署，无需手动执行脚本。Mac 通用包在本地编译，Windows x64 安装包通过单独的 Actions 构建并验证启动。Docker 服务继续使用已发布的 `0.2.8-fnos.1` 镜像。下载后用同一 Release 的 `SHA256SUMS` 核对文件。
+**电脑版 0.2.9**：[Windows / Mac 下载](https://github.com/herozmy/OneDuo/releases/tag/desktop-v0.2.9-fnos.1)新增飞牛 / 群晖选择和内置飞牛部署，无需手动执行脚本。Mac 通用包在本地编译，Windows x64 安装包通过单独的 Actions 构建并验证启动。Docker Hub amd64 已更新到 `0.2.9-fnos.1-amd64`；GHCR 双架构镜像仍为 `0.2.8-fnos.1`。下载后用同一 Release 的 `SHA256SUMS` 核对文件。
 
 - **Windows x64（0.2.9）**：`OneDuo-0.2.9-fnos.1-windows-x64-setup.exe`，未做商业代码签名。
 - **Apple 芯片 Mac / Intel Mac（0.2.9）**：下载 `OneDuo-0.2.9-fnos.1-macos-universal.zip`，一个包支持两种芯片；只有 ad-hoc 签名，**未经过 Apple 公证**，上游教程中“已公证”的说明不适用于此 ZIP。
@@ -32,7 +32,7 @@ docker pull ghcr.io/herozmy/oneduo:0.2.8-fnos.1
 
 使用仓库的 Compose 时，在对应 `.env` 或 `.env.secondary` 将 `ONETAP_IMAGE` 设置为上述完整镜像地址，再执行对应项目的 `docker compose pull` 和 `up -d`。密码、二合一 IPA 摘要和数据挂载仍按 [NAS 文档](nas/README.md) 配置；已有部署先备份并保留原项目名、端口和数据路径，不能直接用默认配置替换。
 
-**Docker Hub（本地编译推送）**：飞牛 amd64 可直接使用 `herozmy/oneduo:0.2.8-fnos.1-amd64` 或 `herozmy/oneduo:fnos-amd64`；arm64 使用上面的 GHCR 镜像。拉取公开镜像不需要发布令牌。可选的 [Actions 同步及发布凭据设置](nas/README.md#docker-hub-同步需配置发布凭据)仅供维护者使用。
+**Docker Hub（本地编译推送）**：飞牛 amd64 可直接使用 `herozmy/oneduo:0.2.9-fnos.1-amd64` 或 `herozmy/oneduo:fnos-amd64`；arm64 使用上面的 GHCR 镜像。拉取公开镜像不需要发布令牌。可选的 [Actions 同步及发布凭据设置](nas/README.md#docker-hub-同步需配置发布凭据)仅供维护者使用。
 
 为避免飞牛适配被上游包覆盖，本分支关闭了上游安装器的自身更新提示和自动更新；软件源与已安装 App 的更新不受影响。更新本分支请从本仓库 Releases 手动下载。
 

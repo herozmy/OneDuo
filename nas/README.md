@@ -9,7 +9,7 @@
 
 ### 电脑版内置部署：先选飞牛 / 群晖
 
-[Windows / Mac 0.2.9](https://github.com/herozmy/OneDuo/releases/tag/desktop-v0.2.9-fnos.1)已把飞牛部署写入电脑版，不再要求用户先运行 `.sh`。Windows 下载 x64 安装器，Mac Intel / Apple 芯片使用同一个通用包；0.2.8 旧包尚未包含此功能。NAS Docker 服务继续使用 `0.2.8-fnos.1` 镜像。
+[Windows / Mac 0.2.9](https://github.com/herozmy/OneDuo/releases/tag/desktop-v0.2.9-fnos.1)已把飞牛部署写入电脑版，不再要求用户先运行 `.sh`。Windows 下载 x64 安装器，Mac Intel / Apple 芯片使用同一个通用包；0.2.8 旧包尚未包含此功能。Docker Hub amd64 镜像已更新到 `0.2.9-fnos.1-amd64`。已发布电脑版的自动安装入口仍固定拉取 `0.2.8-fnos.1`，安装后可按下文修改镜像引用升级；GHCR 双架构镜像仍为 `0.2.8-fnos.1`。
 
 1. 先在飞牛启用 SSH，并确认 Docker、Docker Compose v2、Python 3 可用；SSH 账号使用 root 或有 sudo 权限的管理员。手机用 USB 连电脑并信任。
 2. 打开电脑版「我的手机 → 装到 NAS」，明确选择「飞牛 fnOS」或「群晖 DSM」。
@@ -50,7 +50,11 @@ docker compose -p oneduo -f docker-compose.yml up -d
 
 ### Docker Hub 同步（需配置发布凭据）
 
-**当前已本地编译并推送 amd64 镜像**：`herozmy/oneduo:0.2.8-fnos.1-amd64` 和 `herozmy/oneduo:fnos-amd64`。飞牛 amd64 可直接拉取，不需要发布令牌；arm64 使用 GHCR。下面的 Actions 同步是可选维护流程，不是用户安装的前置步骤。
+**当前已本地编译并推送 amd64 镜像**：`herozmy/oneduo:0.2.9-fnos.1-amd64` 和 `herozmy/oneduo:fnos-amd64`。飞牛 amd64 可直接拉取，不需要发布令牌；arm64 使用 GHCR。下面的 Actions 同步是可选维护流程，不是用户安装的前置步骤。
+
+升级已有飞牛 amd64 部署时，只修改原 `.env`（第二套为 `.env.secondary`）中的 `ONETAP_IMAGE=herozmy/oneduo:0.2.9-fnos.1-amd64`，保留密码、IPA 摘要、数据目录、端口和原 Compose 项目名，再使用原项目的 Compose 命令执行 `pull` 和 `up -d`。无需重新迁移账号或手机配对。发布镜像不会自动升级正在运行的容器。
+
+**后续本地发布（维护者）**：飞牛 root 用户的 Docker Hub 登录状态保存在 `/root/.docker/config.json`（目录权限 700、文件权限 600）。下次本地发布继续使用 `docker --config /root/.docker push herozmy/oneduo:<标签>`，复用已有登录；发布结束保留配置、镜像和构建缓存，不执行 `docker logout`。凭据只保存在飞牛，不随源码或镜像发布。登录失效时再在飞牛终端执行 `docker --config /root/.docker login -u herozmy`。
 
 Docker Hub 与 GHCR 的登录凭据不通用。仓库提供 [Docker Hub 同步流水线](https://github.com/herozmy/OneDuo/actions/workflows/publish-dockerhub.yml)，配置成功并执行推送后，镜像地址为 `<DockerHub用户名>/oneduo:0.2.8-fnos.1` 和 `:fnos`，同一标签包含 amd64 / arm64。**有工作流不等于镜像已在 Docker Hub 发布；以同步运行结果和实际仓库为准。**
 
