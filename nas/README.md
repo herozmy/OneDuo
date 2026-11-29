@@ -7,7 +7,32 @@
 
 ## 飞牛 fnOS
 
-### 预编译适配版（推荐）
+### 在线镜像（GHCR）
+
+镜像仓库：[ghcr.io/herozmy/oneduo](https://github.com/herozmy/OneDuo/pkgs/container/oneduo)。同一标签同时支持 `linux/amd64` 和 `linux/arm64`，Docker 根据 NAS 的 CPU 自动选择。
+
+```sh
+docker pull ghcr.io/herozmy/oneduo:0.2.8-fnos.1
+```
+
+推荐用固定版本号；`ghcr.io/herozmy/oneduo:fnos` 是更新别名，会跟随最近一次推送。预发布版不推送 `latest`，避免误当作稳定版。
+
+首次部署可下载本目录的 `docker-compose.yml`，在持久目录创建私有 `.env`：
+
+```sh
+umask 077
+# 只用于首次创建；已有 .env 不会覆盖
+(set -C; printf 'ONETAP_IMAGE=ghcr.io/herozmy/oneduo:0.2.8-fnos.1\nONETAP_PASSWORD=%s\n' "$(openssl rand -hex 16)" > .env)
+mkdir -p data
+docker compose -p oneduo -f docker-compose.yml pull
+docker compose -p oneduo -f docker-compose.yml up -d
+```
+
+默认网页 `http://飞牛IP:8686`，密码见 `.env`。手机配对、登录、二合一摘要配置及双实例隔离仍按下文执行。第二套在 `.env.secondary` 设置同样的 `ONETAP_IMAGE`，使用自己的密码和 `docker-compose.secondary.yml`。**已有部署请先备份，只修改原服务的镜像引用，沿用项目名、端口和数据挂载；不需重新迁移账号或配对，也不要直接执行首次创建命令。**
+
+镜像推送复用 Release 中已校验的离线镜像，不重新编译应用；每个架构验证 SHA-256、版本、源码提交和平台后推送，再合并双架构清单。后续发布流程会自动调用 [容器发布流水线](https://github.com/herozmy/OneDuo/actions/workflows/publish-containers.yml)。
+
+### 预编译离线适配版
 
 在 [本仓库 Releases](https://github.com/herozmy/OneDuo/releases) 下载 `oneduo-fnos-deploy.zip`，解压到持久目录，运行：
 

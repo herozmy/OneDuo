@@ -21,7 +21,16 @@
 
 - **Windows x64**：`OneDuo-fnos-windows-x64-setup.exe`，未做商业代码签名。
 - **Apple 芯片 Mac / Intel Mac**：分别下载 `OneDuo-fnos-macos-arm64.zip` / `OneDuo-fnos-macos-x64.zip`；只有 ad-hoc 签名，**未经过 Apple 公证**，上游教程中“已公证”的说明不适用于这些 ZIP。
-- **Docker**：`oneduo-nas-fnos-amd64.tar.gz` / `oneduo-nas-fnos-arm64.tar.gz`。解压 `oneduo-fnos-deploy.zip` 到持久目录，运行 `sudo sh install-fnos-release.sh`；也可 `docker load -i` 导入镜像 `oneduo-nas:fnos`。
+- **Docker 在线镜像**：`ghcr.io/herozmy/oneduo:0.2.8-fnos.1`，同时支持 `linux/amd64` / `linux/arm64`；`fnos` 标签跟随最近推送的飞牛版。
+- **Docker 离线安装**：下载 `oneduo-nas-fnos-amd64.tar.gz` / `oneduo-nas-fnos-arm64.tar.gz`；或解压 `oneduo-fnos-deploy.zip` 到持久目录，运行 `sudo sh install-fnos-release.sh`。
+
+在线拉取（Docker 会自动选择 CPU 架构）：
+
+```sh
+docker pull ghcr.io/herozmy/oneduo:0.2.8-fnos.1
+```
+
+使用仓库的 Compose 时，在对应 `.env` 或 `.env.secondary` 将 `ONETAP_IMAGE` 设置为上述完整镜像地址，再执行对应项目的 `docker compose pull` 和 `up -d`。密码、二合一 IPA 摘要和数据挂载仍按 [NAS 文档](nas/README.md) 配置；已有部署先备份并保留原项目名、端口和数据路径，不能直接用默认配置替换。
 
 为避免飞牛适配被上游包覆盖，本分支关闭了上游安装器的自身更新提示和自动更新；软件源与已安装 App 的更新不受影响。更新本分支请从本仓库 Releases 手动下载。
 
