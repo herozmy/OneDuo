@@ -179,7 +179,7 @@ class Api:
             self._pilot._last_update_check = time.time()
             self._pilot.poke()
             self.push("refreshed", "发现新版本：" + "、".join(changed) if changed else "已是最新")
-        if cat and core.newer(cat.installer_latest, core.VERSION) and not getattr(self, "_upd_pushed", False):
+        if core.UPSTREAM_SELF_UPDATE and cat and core.newer(cat.installer_latest, core.VERSION) and not getattr(self, "_upd_pushed", False):
             self._upd_pushed = True
             url = cat.installer_download.get("gitee", "")
             self._update = (cat.installer_latest, selfupdate.asset_for(cat))

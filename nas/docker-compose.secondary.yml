@@ -1,7 +1,7 @@
 # 单独使用此文件；不合并到第一套 compose，不共用第一套 data 或 .env。
 services:
   oneduo-secondary:
-    image: oneduo-nas:0.2.5-livecontainer
+    image: ${ONETAP_IMAGE:-oneduo-nas:0.2.5-livecontainer}
     container_name: oneduo-secondary
     network_mode: host
     restart: unless-stopped

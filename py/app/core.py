@@ -25,6 +25,8 @@ from pathlib import Path
 from typing import Callable, Optional
 
 VERSION = "0.2.8"
+# 本分支的安装包不能用上游包自动覆盖，否则会丢失飞牛适配。
+UPSTREAM_SELF_UPDATE = False
 
 # 应用目录：Gitee 为主，Cloudflare R2（dl.oneduo.app）兜底。2026-11-20 起不再使用 GitHub / jsDelivr
 GITEE_REPO = "remon8/oneduo"

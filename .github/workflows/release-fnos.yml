@@ -1,0 +1,176 @@
+name: Build and release fnOS
+
+on:
+  push:
+    tags: ['v*-fnos.*']
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "预发布版本（构建全部成功后才创建标签和 Release）"
+        required: true
+        default: v0.2.8-fnos.1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fnos-release-${{ inputs.release_tag || github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_PROFILE_RELEASE_DEBUG: '0'
+  CARGO_PROFILE_RELEASE_LTO: 'false'
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+  CARGO_PROFILE_RELEASE_OPT_LEVEL: '2'
+  RUSTUP_TOOLCHAIN: '1.100.1'
+  RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - name: Validate release version
+        run: printf '%s\n' "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-fnos\.[0-9]+$'
+      - run: python nas/test_fnos.py
+      - run: sh -n nas/install-fnos.sh nas/install-fnos-release.sh nas/entrypoint.sh nas/entrypoint-secondary.sh
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            arch: windows-x64
+          - os: macos-15
+            arch: macos-arm64
+          - os: macos-15-intel
+            arch: macos-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - name: Rust toolchain
+        shell: bash
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Build signing component
+        shell: bash
+        run: |
+          cargo build --release --locked -p plumesign
+          if [[ "$RUNNER_OS" == Windows ]]; then target/release/plumesign.exe sign --help; else target/release/plumesign sign --help; fi
+      - name: Package macOS (ad-hoc signed, not notarized)
+        if: runner.os == 'macOS'
+        env:
+          BUILD_ARCH: ${{ matrix.arch }}
+        run: |
+          python -m pip install -r py/requirements.txt pyinstaller
+          cd py
+          python -m PyInstaller packaging/OneTap.spec --noconfirm
+          codesign --force --deep -s - dist/一键签.app
+          codesign --verify --deep --strict dist/一键签.app
+          mkdir -p ../release-assets
+          ditto -c -k --sequesterRsrc --keepParent dist/一键签.app "../release-assets/OneDuo-fnos-${BUILD_ARCH}.zip"
+      - name: Prepare Apple drivers
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./py/packaging/prepare_win_drivers.ps1
+      - name: Package Windows installer (unsigned)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./py/packaging/build_win.ps1
+          New-Item -ItemType Directory -Force release-assets | Out-Null
+          Copy-Item py/dist/OneDuo-*-windows-x64-setup.exe release-assets/OneDuo-fnos-windows-x64-setup.exe
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: fnos-${{ matrix.arch }}
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
+  docker:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            arch: amd64
+            base_sha256: 3c9e38b82f43818b887064873fb1b0c4e67c0c97fcebcdbc9de52f28d6b3217d
+          - os: ubuntu-24.04-arm
+            arch: arm64
+            base_sha256: 54eef63a9b9480366c651fb3b4852938bce8fb4a20444784f3ee2541bdf0ed5a
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Build Linux static signing component
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src \
+            -e CARGO_PROFILE_RELEASE_DEBUG -e CARGO_PROFILE_RELEASE_LTO \
+            -e CARGO_PROFILE_RELEASE_CODEGEN_UNITS -e CARGO_PROFILE_RELEASE_OPT_LEVEL \
+            rust:1-alpine sh -ec 'apk add --no-cache musl-dev openssl-dev openssl-libs-static pkgconf perl make cmake g++ git; OPENSSL_STATIC=1 cargo build --release --locked -p plumesign'
+          mkdir -p nas/bin
+          cp target/release/plumesign nas/bin/plumesign
+      - name: Load verified base and build adapted image
+        env:
+          ARCH: ${{ matrix.arch }}
+          BASE_SHA256: ${{ matrix.base_sha256 }}
+        run: |
+          curl -fL --retry 3 -o base.tar.gz "https://dl.oneduo.app/oneduo/nas/v0.2.5/oneduo-nas-0.2.5-${ARCH}.tar.gz"
+          echo "$BASE_SHA256  base.tar.gz" | sha256sum -c -
+          docker load -i base.tar.gz
+          rm base.tar.gz
+          docker build --pull=false -f nas/Dockerfile.livecontainer --label "org.opencontainers.image.version=$RELEASE_TAG" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t oneduo-nas:fnos .
+          docker run --rm --network none --entrypoint /opt/oneduo/bin/plumesign oneduo-nas:fnos sign --help
+      - name: Smoke test and export offline image
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          docker run -d --name fnos-check -e ONETAP_PORT=18686 -e ONETAP_PASSWORD=ci-test-only oneduo-nas:fnos
+          for i in $(seq 1 30); do
+            if docker exec fnos-check python3 -c "import json,urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:18686/api/ping'))['oneduo']"; then break; fi
+            sleep 2
+          done
+          docker exec fnos-check python3 -c "import json,urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:18686/api/ping'))['oneduo']"
+          docker rm -f fnos-check
+          mkdir -p release-assets
+          docker save oneduo-nas:fnos | gzip -1 > "release-assets/oneduo-nas-fnos-${ARCH}.tar.gz"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: fnos-docker-${{ matrix.arch }}
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: [checks, desktop, docker]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: fnos-*
+          merge-multiple: true
+          path: release-assets
+      - name: Deployment files and checksums
+        run: |
+          mkdir -p deploy
+          cp nas/docker-compose*.yml nas/entrypoint-secondary.sh nas/install-fnos-release.sh deploy/
+          cp nas/README.md deploy/README.md
+          (cd deploy && zip -r ../release-assets/oneduo-fnos-deploy.zip .)
+          (cd release-assets && sha256sum * > SHA256SUMS)
+      - name: Publish prerelease only after every build passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$RELEASE_TAG" release-assets/* --target "$GITHUB_SHA" --prerelease \
+            --title "OneDuo $RELEASE_TAG — 飞牛适配预发布" \
+            --notes-file .github/fnos-release-notes.md

@@ -42,7 +42,7 @@ def platform_key() -> Optional[str]:
 
 def can_self_update() -> bool:
     """只有打包好的正式版才能自己替换自己（开发时用 python main.py 跑的不行）"""
-    return bool(getattr(sys, "frozen", False)) and platform_key() is not None
+    return core.UPSTREAM_SELF_UPDATE and bool(getattr(sys, "frozen", False)) and platform_key() is not None
 
 
 def asset_for(cat) -> Optional[dict]:
