@@ -5,7 +5,8 @@
 #       ..\target\release\plumesign.exe（Mac 上交叉编译：cargo build --release -p plumesign --target x86_64-pc-windows-gnu）
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-Set-Location (Join-Path $PSScriptRoot '..')       # py\
+Push-Location (Join-Path $PSScriptRoot '..')       # py\
+try {
 
 $ver = (Select-String -Path app\core.py -Pattern '^VERSION = "([^"]+)"').Matches[0].Groups[1].Value
 Write-Host "== 一键签 $ver"
@@ -55,3 +56,7 @@ if (-not $iscc) { throw '没找到 Inno Setup 6（ISCC.exe）' }
 if ($LASTEXITCODE -ne 0) { throw "ISCC 失败 $LASTEXITCODE" }
 $out = Get-Item "dist\OneDuo-$ver-windows-x64-setup.exe"
 Write-Host ("✅ {0}  {1:N1} MB" -f $out.FullName, ($out.Length / 1MB))
+
+} finally {
+    Pop-Location
+}
