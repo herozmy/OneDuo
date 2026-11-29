@@ -1,0 +1,106 @@
+name: Publish Docker images to GHCR
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 已发布、包含 Docker 离线镜像和 SHA256SUMS 的版本
+        required: true
+        default: v0.2.8-fnos.1
+  workflow_call:
+    inputs:
+      release_tag:
+        required: true
+        type: string
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ghcr-${{ inputs.release_tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name }}
+
+jobs:
+  push:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            arch: amd64
+          - os: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Verify and load the existing release image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          printf '%s\n' "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-fnos\.[0-9]+$'
+          asset="oneduo-nas-fnos-${ARCH}.tar.gz"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --pattern SHA256SUMS
+          awk -v name="$asset" '$2 == name {print}' SHA256SUMS > image.sha256
+          test "$(wc -l < image.sha256)" -eq 1
+          sha256sum -c image.sha256
+          docker load -i "$asset"
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' oneduo-nas:fnos)" = "linux/$ARCH"
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' oneduo-nas:fnos)" = "$RELEASE_TAG"
+          revision=$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' oneduo-nas:fnos)" = "$revision"
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          echo "VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
+      - name: Add source metadata without changing application layers
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          printf 'FROM oneduo-nas:fnos\n' | docker build --pull=false \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.description=OneDuo fnOS: Apple ID signing and LiveContainer renewal" \
+            -t "$IMAGE:$VERSION-$ARCH" -
+          docker run --rm --network none --entrypoint /opt/oneduo/bin/plumesign "$IMAGE:$VERSION-$ARCH" sign --help
+      - name: Push architecture image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$VERSION-$ARCH"
+          docker image rm "$IMAGE:$VERSION-$ARCH"
+          docker pull "$IMAGE:$VERSION-$ARCH"
+          test "$(docker image inspect --format '{{.Architecture}}' "$IMAGE:$VERSION-$ARCH")" = "$ARCH"
+      - name: Log out
+        if: always()
+        run: docker logout ghcr.io
+
+  manifest:
+    needs: push
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Publish and verify both multi-platform tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version="${RELEASE_TAG#v}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create --tag "$image:$version" --tag "$image:fnos" \
+            --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --annotation "index:org.opencontainers.image.description=OneDuo fnOS (amd64 / arm64)" \
+            "$image:$version-amd64" "$image:$version-arm64"
+          for tag in "$version" fnos; do
+            docker buildx imagetools inspect "$image:$tag" --raw > manifest.json
+            python3 -c "import json; m=json.load(open('manifest.json')); assert {(p['platform']['os'],p['platform']['architecture']) for p in m['manifests']} == {('linux','amd64'),('linux','arm64')}"
+          done
+          printf 'Published `%s:%s` and `%s:fnos` (linux/amd64 + linux/arm64).\n' "$image" "$version" "$image" >> "$GITHUB_STEP_SUMMARY"
+      - name: Log out
+        if: always()
+        run: docker logout ghcr.io

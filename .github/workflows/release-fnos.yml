@@ -174,3 +174,12 @@ jobs:
           gh release create "$RELEASE_TAG" release-assets/* --target "$GITHUB_SHA" --prerelease \
             --title "OneDuo $RELEASE_TAG — 飞牛适配预发布" \
             --notes-file .github/fnos-release-notes.md
+
+  publish_registry:
+    needs: publish
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-containers.yml
+    with:
+      release_tag: ${{ inputs.release_tag || github.ref_name }}
