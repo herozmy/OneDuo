@@ -31,6 +31,7 @@ env:
 
 jobs:
   push:
+    if: github.event_name != 'release' || (contains(github.event.release.assets.*.name, 'oneduo-nas-fnos-amd64.tar.gz') && contains(github.event.release.assets.*.name, 'oneduo-nas-fnos-arm64.tar.gz'))
     strategy:
       fail-fast: false
       matrix:

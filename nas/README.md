@@ -1,11 +1,27 @@
 # 一键签 NAS 版
 
-> ⚠️ **群晖 DS923+（DSM 7.4，x86）与飞牛 fnOS（amd64）已实测**。飞牛已验证 Wi-Fi 安装 LiveContainer + SideStore 二合一版、后台重签覆盖安装及双实例连接手机；电脑版直接安装仍只支持群晖。arm64 镜像只在 ARM 容器里验证过签名和网页服务，没在 ARM 群晖实机测过。
+> ⚠️ **群晖 DS923+（DSM 7.4，x86）与飞牛 fnOS（amd64）已实测**。飞牛已验证 Wi-Fi 安装 LiveContainer + SideStore 二合一版、后台重签覆盖安装及双实例连接手机；Mac 0.2.9 已新增飞牛 SSH 安装入口，Windows 0.2.8 旧版安装包仍只有群晖自动安装。arm64 镜像只在 ARM 容器里验证过签名和网页服务，没在 ARM 群晖实机测过。
 > 其他 NAS 可参考手动安装；遇到问题可按文末「给 AI 助手」适配。
 
 群晖 / 威联通 / 任何 x86_64 Linux + Docker。NAS 24 小时开着，免费 Apple ID 签的 App 每 7 天自动续签，电脑关机也不影响。
 
 ## 飞牛 fnOS
+
+### 电脑版内置部署：先选飞牛 / 群晖
+
+[Mac 0.2.9 通用版](https://github.com/herozmy/OneDuo/releases/tag/desktop-v0.2.9-fnos.1)已把飞牛部署写入电脑版，不再要求用户先运行 `.sh`。Intel / Apple 芯片使用同一个包；Windows 0.2.8 旧包尚未包含此功能，可从当前源码构建。NAS Docker 服务继续使用 `0.2.8-fnos.1` 镜像。
+
+1. 先在飞牛启用 SSH，并确认 Docker、Docker Compose v2、Python 3 可用；SSH 账号使用 root 或有 sudo 权限的管理员。手机用 USB 连电脑并信任。
+2. 打开电脑版「我的手机 → 装到 NAS」，明确选择「飞牛 fnOS」或「群晖 DSM」。
+3. 选择「自动安装并迁移」。飞牛填写 IP、SSH 账号和密码；可展开部署选项修改 SSH 端口（默认 22）、部署目录（默认 `/vol1/1000/appdata/oneduo`，父目录须存在）、网页端口（默认 8686）及可选的官方二合一 IPA SHA-256。群晖填写 DSM 管理员信息，按需输入两步验证码。
+4. 飞牛首次 SSH 连接要通过可信渠道核对主机指纹，确认后继续。已保存的主机密钥改变时会拒绝连接，不自动替换。
+5. 程序自动拉取固定版本适配镜像、创建私有配置和数据目录、启动服务并迁移。新建配置保存在部署目录的 `.env` 和 `docker-compose.json`。网页密码由 NAS 生成，在电脑版完成页显示，请妥善保存。
+
+飞牛 amd64 优先使用已发布的 Docker Hub 镜像，失败后尝试 GHCR；arm64 使用 GHCR 的对应架构。均不需要提供 Docker Hub 发布令牌。已运行的 `oneduo` 容器会先验证服务及密码，然后复用实际网页端口，仅进行迁移，不重建容器、修改密码或覆盖数据目录；已有非一键签容器、停机容器、同名项目、已有目录或端口冲突会停止部署。
+
+如果已装好 NAS 服务，也可直接选择「仅迁移」，填已有管理地址和网页密码，不需要 SSH。部署成功但手机迁移未完成时，完成页仍保留管理地址和网页密码，并提示重新选择「仅迁移」。原来的手动脚本和在线镜像方式仍保留作为备用。
+
+相关源码：`py/app/fnosinstall.py`（SSH 指纹校验与内置 Python 部署）、`py/app/nasinstall.py`（类型分流）、`py/app/webui.py`（部署后认证迁移）；不在聊天、进程参数或日志中传递 SSH 密码。
 
 ### 在线镜像（GHCR）
 
@@ -33,6 +49,8 @@ docker compose -p oneduo -f docker-compose.yml up -d
 镜像推送复用 Release 中已校验的离线镜像，不重新编译应用；每个架构验证 SHA-256、版本、源码提交和平台后推送，再合并双架构清单。后续发布流程会自动调用 [容器发布流水线](https://github.com/herozmy/OneDuo/actions/workflows/publish-containers.yml)。
 
 ### Docker Hub 同步（需配置发布凭据）
+
+**当前已本地编译并推送 amd64 镜像**：`herozmy/oneduo:0.2.8-fnos.1-amd64` 和 `herozmy/oneduo:fnos-amd64`。飞牛 amd64 可直接拉取，不需要发布令牌；arm64 使用 GHCR。下面的 Actions 同步是可选维护流程，不是用户安装的前置步骤。
 
 Docker Hub 与 GHCR 的登录凭据不通用。仓库提供 [Docker Hub 同步流水线](https://github.com/herozmy/OneDuo/actions/workflows/publish-dockerhub.yml)，配置成功并执行推送后，镜像地址为 `<DockerHub用户名>/oneduo:0.2.8-fnos.1` 和 `:fnos`，同一标签包含 amd64 / arm64。**有工作流不等于镜像已在 Docker Hub 发布；以同步运行结果和实际仓库为准。**
 
@@ -156,6 +174,7 @@ cp nas/bin/amd64/plumesign nas/bin/plumesign
 
 ```sh
 python3 nas/test_fnos.py  # 模拟安装成功、重复运行、架构/镜像不匹配、坏摘要、网页未就绪及发现 NAS
+python3 nas/test_nas_install.py  # 内置部署、主机密钥、目录保护、迁移认证和失败恢复
 # 在已构建适配镜像的 Docker 主机检查 IPA 信任校验；不挂载账号，不连接手机、不访问网络
 python3 nas/check_livecontainer.py /path/to/official.ipa <从官方核对的SHA-256>
 ```
@@ -174,7 +193,7 @@ python3 nas/check_livecontainer.py /path/to/official.ipa <从官方核对的SHA-
 
 - 容器本身是通用的：`nas/Dockerfile` + `nas/entrypoint.sh`。架构：`amd64` / `arm64`，二进制都是静态链接（musl）。
 - 要点：**必须 host 网络**（netmuxd 靠 mDNS `_apple-mobdev2._tcp` 在局域网找手机）；`/data` 挂到持久目录且**目录要事先存在**（群晖不会自动建）。
-- 全自动安装逻辑在 `py/app/nasinstall.py`：现在只有 `Synology` 类（DSM webapi：`SYNO.API.Auth` 登录 → `SYNO.FileStation.Upload` 上传 → `SYNO.Docker.Image import` → `SYNO.Docker.Project create/update + build_stream`；Docker 系接口的参数要 JSON 编码）。
+- 全自动安装按类型分流：`py/app/fnosinstall.py` 提供飞牛 SSH 指纹校验和内置部署；`py/app/nasinstall.py` 保留 `Synology` 类（DSM webapi：`SYNO.API.Auth` 登录 → `SYNO.FileStation.Upload` 上传 → `SYNO.Docker.Image import` → `SYNO.Docker.Project create/update + build_stream`；Docker 系接口的参数要 JSON 编码）。
   适配新 NAS = 照着写一个同样接口的类（例如走 SSH：`docker load` + `docker compose up -d`），在 `install()` 里按 `nasfind.py` 识别到的品牌选用。
 - 局域网发现在 `py/app/nasfind.py`（端口探测 + 各家 API 特征），新品牌在 `_probe()` 里加。
 - 改完：`./nas/build.sh` 打镜像，桌面版 `cd py && python3 main.py` 测「装到 NAS」，NAS 上打开 `http://NAS:8686` 验证手机能被找到、能装 App。

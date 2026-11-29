@@ -96,7 +96,7 @@
   /* 弹窗 */
   .mask { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; }
   .mask.show { display: flex; }
-  .dialog { width: 440px; max-height: 92vh; overflow-y: auto; background: var(--card); border-radius: 16px; padding: 24px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .dialog { width: 440px; max-width: calc(100vw - 32px); max-height: 92vh; overflow-y: auto; background: var(--card); border-radius: 16px; padding: 24px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
   .dialog h3 { font-size: 18px; margin-bottom: 6px; }
   .dialog p { color: var(--sub); font-size: 13px; margin-bottom: 14px; }
   .safe { background: #141518; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 4px 0 6px; }
@@ -105,7 +105,7 @@
   .safe b { color: var(--text); font-weight: 600; }
   .safe-note { color: var(--dim); font-size: 11.5px; margin-top: 8px; line-height: 1.5; }
   .dialog label { display: block; color: var(--sub); font-size: 12.5px; margin: 10px 0 4px; }
-  .dialog input { width: 100%; background: #111214; color: var(--text); border: 1px solid var(--line); border-radius: 10px;
+  .dialog input, .dialog select { width: 100%; background: #111214; color: var(--text); border: 1px solid var(--line); border-radius: 10px;
     padding: 10px 12px; font: inherit; font-size: 15px; -webkit-user-select: text; user-select: text; }
   .dialog input.code { letter-spacing: 8px; text-align: center; font-size: 22px; }
   .codealt { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; font-size: 13px; }
@@ -207,23 +207,47 @@
     <button class="primary" id="certGo" onclick="submitCert()">导入</button></div>
 </div></div>
 
-<div class="mask" id="moveMask"><div class="dialog">
-  <h3>装到 NAS</h3>
-  <p class="dim" style="margin-top:-4px">装好后 NAS 24 小时自动续签，电脑可以关机。<b>手机先用数据线连着这台电脑、解锁。</b></p>
-  <div id="nasPick"></div>
-  <button class="ghost" onclick="pickNas($('moveAddr').value,true)">手动连接已安装的一键签</button>
-  <label>NAS 地址</label><input id="moveAddr" placeholder="例如 192.168.1.10" spellcheck="false" autocomplete="off">
-  <div id="moveAccess" style="display:none"><label>一键签网页访问密码（未设置可留空）</label><input id="movePw" type="password" autocomplete="off"></div>
-  <div id="nasCred">
-    <label>NAS 登录账号（管理员）</label><input id="nasUser" autocomplete="off" spellcheck="false">
-    <label>密码</label><input id="nasPw" type="password" autocomplete="off">
-    <div id="nasOtpBox" style="display:none"><label>两步验证码</label><input id="nasOtp" class="code" maxlength="6" inputmode="numeric"></div>
-    <div class="dim" style="font-size:12px;margin-top:6px">账号密码只用来这一次自动安装，不保存。</div>
-  </div>
-  <ul class="steps" id="nasSteps" style="display:none"></ul>
+<div class="mask" id="moveMask"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="moveTitle">
+  <h3 id="moveTitle">装到 NAS</h3>
+  <p class="dim">先选 NAS 类型，再安装或迁移。<b>手机先用数据线连电脑、解锁并信任。</b></p>
+  <fieldset id="nasControls" style="border:0;padding:0;margin:0;min-width:0">
+    <label for="nasKind">NAS 类型</label>
+    <select id="nasKind" onchange="changeNasKind()">
+      <option value="">请选择飞牛或群晖</option><option value="fnos">飞牛 fnOS（SSH 安装）</option><option value="synology">群晖 DSM（Container Manager）</option>
+    </select>
+    <div id="nasPick" aria-live="polite"></div>
+    <div id="nasDetails" style="display:none">
+      <label for="nasAction">操作</label>
+      <select id="nasAction" onchange="changeNasAction()"><option value="install">自动安装并迁移</option><option value="move">仅迁移到已安装的一键签</option></select>
+      <label for="moveAddr" id="nasAddrLabel">NAS 地址</label><input id="moveAddr" placeholder="例如 192.168.1.10" spellcheck="false" autocomplete="off" oninput="NAS.hostKey=''">
+      <div id="moveAccess" style="display:none"><label for="movePw">一键签网页访问密码（未设置可留空）</label><input id="movePw" type="password" autocomplete="off"></div>
+      <div id="nasCred">
+        <label for="nasUser" id="nasUserLabel">NAS 登录账号（管理员）</label><input id="nasUser" autocomplete="off" spellcheck="false">
+        <label for="nasPw">登录密码</label><input id="nasPw" type="password" autocomplete="off" onkeydown="if(event.key==='Enter')doMove()">
+        <div id="nasOtpBox" style="display:none"><label for="nasOtp">两步验证码</label><input id="nasOtp" class="code" maxlength="6" inputmode="numeric"></div>
+        <div id="fnosFields" style="display:none">
+          <p class="safe-note" style="font-size:12.5px">请先在飞牛开启 SSH，使用 root 或有 sudo 权限的管理员。程序内置部署流程，不用手动执行 sh。已有 OneDuo 会直接连接，不会覆盖。</p>
+          <details><summary class="link" style="margin-top:10px">飞牛部署选项</summary>
+            <label for="fnosSshPort">SSH 端口</label><input id="fnosSshPort" type="number" min="1" max="65535" value="22" oninput="NAS.hostKey=''">
+            <label for="fnosDirectory">持久部署目录（新建文件夹，父目录需存在）</label><input id="fnosDirectory" value="/vol1/1000/appdata/oneduo" spellcheck="false">
+            <label for="fnosAppPort">网页端口（新安装时使用）</label><input id="fnosAppPort" type="number" min="1" max="65535" value="8686">
+            <label for="fnosSha">官方二合一 IPA 的 SHA-256（可选）</label><input id="fnosSha" placeholder="核对官方发布记录后填写，或先留空" spellcheck="false">
+          </details>
+        </div>
+        <div class="safe-note" id="nasLoginNote">登录密码只用于这次连接，不保存。</div>
+      </div>
+    </div>
+  </fieldset>
+  <ul class="steps" id="nasSteps" style="display:none" aria-live="polite"></ul>
   <div class="bar" id="nasBar" style="display:none"><div></div></div>
-  <div class="err" id="moveErr"></div>
-  <div class="row"><button class="ghost" id="moveCancel" onclick="$('moveMask').classList.remove('show')">取消</button>
+  <div id="nasResult" style="display:none">
+    <p id="nasResultText"></p>
+    <label for="nasWebPassword">NAS 网页访问密码（请保存，不是 SSH 密码）</label>
+    <input id="nasWebPassword" readonly autocomplete="off" onclick="this.select()">
+    <button class="ghost" onclick="api().open_url(NAS.resultUrl)">打开 NAS 管理页</button>
+  </div>
+  <div class="err" id="moveErr" role="alert"></div>
+  <div class="row"><button class="ghost" id="moveCancel" onclick="closeMove()">取消</button>
     <button class="primary" id="moveGo" onclick="doMove()">开始安装</button></div>
 </div></div>
 
@@ -309,10 +333,16 @@ window.onEvent = (ev, d) => {
   else if (ev === "tv_done") tvDone(d);
   else if (ev === "tv_error") { $("tvGo").disabled = false; $("tvGo").textContent = "重试"; $("tvErr").textContent = d;
     const on = document.querySelector("#tvSteps li.on"); if (on) on.className = "err"; }
-  else if (ev === "nas_done") { $("moveGo").disabled = false; $("moveGo").textContent = "开始安装"; nasStep("__done"); nasDone(d); }
-  else if (ev === "nas_error") { $("moveGo").disabled = false; $("moveGo").textContent = "重试"; $("nasCred").style.display = ""; $("moveErr").textContent = d;
+  else if (ev === "nas_done") { if (!d.migration_error) nasStep("__done"); nasDone(d); }
+  else if (ev === "nas_error") { setNasBusy(false); $("moveGo").textContent = "重试"; $("moveErr").textContent = d;
     const on = document.querySelector("#nasSteps li.on"); if (on) on.className = "err"; }
-  else if (ev === "nas_otp") { $("moveGo").disabled = false; $("moveGo").textContent = "继续"; $("nasCred").style.display = ""; $("nasOtpBox").style.display = ""; $("moveErr").textContent = d; $("nasSteps").style.display = "none"; setTimeout(() => $("nasOtp").focus(), 50); }
+  else if (ev === "nas_otp") { setNasBusy(false); $("moveGo").textContent = "继续"; $("nasOtpBox").style.display = ""; $("moveErr").textContent = d; $("nasSteps").style.display = "none"; setTimeout(() => $("nasOtp").focus(), 50); }
+  else if (ev === "nas_hostkey") {
+    setNasBusy(false);
+    if (confirm(`首次连接 ${d.host}，SSH 主机指纹：\n\n${d.fingerprint}\n\n请通过可信渠道核对指纹。确认信任此主机并继续吗？`)) {
+      NAS.hostKey = d.fingerprint; doMove();
+    } else { NAS.hostKey = ""; $("nasPw").value = ""; $("moveErr").textContent = "已取消信任，未执行安装"; }
+  }
   else if (ev === "self_update") { openUpdate(d); }
   else if (ev === "self_update_progress") { updProgress(d); }
 };
@@ -418,7 +448,7 @@ function renderMine() {
       <span class="sw ${S.autostart ? "on" : ""}" onclick="api().set_autostart(${!S.autostart}).then(v => { S.autostart = v; renderMine(); })"></span>
     </div>
     <div class="pilotbar" style="margin-top:12px">
-      <div class="t"><h3>装到 NAS</h3><p>家里有群晖 NAS？点这里自动装一键签 NAS 版，手机、Apple ID、已装的 App 一起搬过去。NAS 24 小时开着，电脑关机也照样自动续签。</p></div>
+      <div class="t"><h3>装到 NAS</h3><p>家里有飞牛或群晖 NAS？先选类型，再自动安装一键签 NAS 版，手机、Apple ID、已装的 App 一起搬过去。NAS 24 小时开着，电脑关机也照样自动续签。</p></div>
       <button class="smallbtn" onclick="openMove()">装到 NAS</button>
     </div>
     <div class="pilotbar" style="margin-top:12px">
@@ -427,59 +457,139 @@ function renderMine() {
     </div>`}`;
 }
 
-const NAS_STEPS = [["connect","连接 NAS"],["login","登录"],["check","检查 Docker"],["upload","上传一键签 NAS 版"],["import","导入"],["project","创建并启动"],["wait","等它启动"],["move","搬手机和 Apple ID"]];
-let NAS = { mode: "install" };
-async function openMove() {
-  NAS.mode = "install"; $("moveAccess").style.display = "none"; $("movePw").value = "";
-  $("moveErr").textContent = ""; $("moveGo").disabled = false; $("moveGo").textContent = "开始安装";
-  $("nasSteps").style.display = "none"; $("nasBar").style.display = "none"; $("nasCred").style.display = "";
-  $("nasOtpBox").style.display = "none"; $("nasOtp").value = "";
-  $("moveAddr").value = (await api().nas_addr()).replace(/^https?:\/\//, "").replace(/:8686$/, "");
-  $("nasPick").innerHTML = '<div class="dim" style="font-size:13px">正在找家里的 NAS…</div>';
-  $("moveMask").classList.add("show");
-  const list = await api().find_nas();
-  if (!list.length) { $("nasPick").innerHTML = '<div class="dim" style="font-size:13px">没自动找到，手动填 NAS 的 IP 地址</div>'; return; }
-  $("nasPick").innerHTML = list.map(n => `<div class="srow" style="cursor:pointer" onclick="pickNas('${n.host}', ${n.installed ? 1 : 0})">
-    <span class="radio"></span><div class="t"><h4>${esc(n.name)} <span class="m" style="display:inline">${esc(n.host)}</span></h4>
-    <div class="m">${n.installed ? "已经装了一键签 NAS 版，点「开始搬」把手机搬过去" + (n.kind === "synology" ? `<span class=\"link\" style=\"margin-left:8px\" onclick=\"event.stopPropagation();pickNas('${n.host}',false)\">升级 / 重装</span>` : "") : n.docker === false ? "没装 Container Manager：先去套件中心装上" : "可以自动安装"}</div></div></div>`).join("");
-  pickNas(list[0].host, list[0].installed);
+const NAS_STEPS = [["connect","连接 NAS"],["login","登录"],["check","检查 Docker"],["upload","准备镜像"],["import","导入"],["project","创建并启动"],["wait","等它启动"],["move","搬手机和 Apple ID"]];
+let NAS = { mode: "install", kind: "", busy: false, hostKey: "", done: false };
+let nasScan = 0;
+function setNasBusy(busy) {
+  NAS.busy = busy; $("nasControls").disabled = busy;
+  $("moveGo").disabled = busy; $("moveCancel").disabled = busy;
 }
-function pickNas(host, installed) {
+function closeMove() {
+  if (NAS.busy) return;
+  nasScan++; $("moveMask").classList.remove("show");
+  document.querySelector(".app").inert = false;
+  if (NAS.returnFocus && NAS.returnFocus.isConnected) NAS.returnFocus.focus();
+  for (const id of ["movePw", "nasPw", "nasOtp", "nasWebPassword"]) $(id).value = "";
+  NAS.hostKey = ""; NAS.resultUrl = "";
+}
+function updateNasForm() {
+  const moving = NAS.mode === "move", fnos = NAS.kind === "fnos";
+  $("nasDetails").style.display = NAS.kind ? "" : "none";
+  $("moveAccess").style.display = moving ? "" : "none";
+  $("nasCred").style.display = moving ? "none" : "";
+  $("fnosFields").style.display = fnos ? "" : "none";
+  if (fnos) { $("nasOtpBox").style.display = "none"; $("nasOtp").value = ""; }
+  $("nasLoginNote").textContent = fnos ? "登录密码只用于这次连接，不保存。首次 SSH 连接需要核对主机指纹。" : "群晖账号密码只用于这次安装，不保存。";
+  $("nasUserLabel").textContent = fnos ? "飞牛 SSH 账号（root 或 sudo 管理员）" : "群晖管理员账号";
+  $("nasAddrLabel").textContent = moving ? "NAS 一键签地址（支持自定义端口）" : fnos ? "飞牛 IP 或主机名" : "群晖管理地址（默认 5000 / 5001）";
+  $("moveGo").textContent = moving ? "开始搬" : "开始安装";
+}
+function changeNasKind() {
+  if (NAS.busy) return;
+  NAS.kind = $("nasKind").value; NAS.hostKey = "";
+  $("nasPw").value = ""; $("nasOtp").value = ""; $("nasOtpBox").style.display = "none";
+  $("moveErr").textContent = ""; updateNasForm();
+}
+function changeNasAction() {
+  if (NAS.busy) return;
+  NAS.mode = $("nasAction").value; NAS.hostKey = "";
+  $("moveErr").textContent = ""; updateNasForm();
+}
+async function openMove() {
+  if (NAS.busy) { $("moveMask").classList.add("show"); return; }
+  NAS = { mode: "install", kind: "", busy: false, hostKey: "", done: false, returnFocus: document.activeElement };
+  $("nasKind").value = ""; $("nasAction").value = "install";
+  for (const id of ["movePw", "nasPw", "nasOtp", "nasWebPassword"]) $(id).value = "";
+  $("moveErr").textContent = ""; setNasBusy(false); $("moveCancel").style.display = "";
+  $("nasControls").style.display = ""; $("nasResult").style.display = "none";
+  $("nasSteps").style.display = "none"; $("nasSteps").innerHTML = ""; $("nasBar").style.display = "none";
+  $("nasOtpBox").style.display = "none"; updateNasForm();
+  $("moveMask").classList.add("show"); document.querySelector(".app").inert = true; $("nasKind").focus();
+  const scan = ++nasScan;
+  $("moveAddr").value = (await api().nas_addr()).replace(/^https?:\/\//, "").replace(/:8686$/, "");
+  $("nasPick").innerHTML = '<div class="dim" style="font-size:13px">正在找家里的 NAS，也可以先选类型手动填写地址…</div>';
+  try {
+    const list = await api().find_nas();
+    if (scan !== nasScan || NAS.busy || NAS.done) return;
+    if (!list.length) { $("nasPick").innerHTML = '<div class="dim" style="font-size:13px">没自动找到，选择类型后手动填 NAS 地址即可</div>'; return; }
+    $("nasPick").innerHTML = list.map(n => `<button type="button" class="srow" aria-pressed="false" data-host="${esc(n.host)}" style="width:100%;text-align:left;cursor:pointer" onclick="pickNas('${esc(n.host)}',${!!n.installed},'${n.kind === "synology" ? "synology" : ""}')">
+      <span class="radio" aria-hidden="true"></span><span class="t"><b>${esc(n.name)}</b> <span class="m">${esc(n.host)}</span><br><span class="m">${n.installed ? "已安装，可选择仅迁移" : "可选择自动安装"}</span></span></button>`).join("");
+  } catch (e) { if (scan === nasScan) $("nasPick").textContent = "扫描未完成，可以手动填写 NAS 地址"; }
+}
+function pickNas(host, installed, kind) {
+  if (NAS.busy) return;
   $("moveAddr").value = host;
-  document.querySelectorAll("#nasPick .radio").forEach((r, i) => r.classList.toggle("on", r.closest(".srow").textContent.includes(host)));
-  NAS.mode = installed ? "move" : "install";
-  $("movePw").value = ""; $("moveAccess").style.display = NAS.mode === "move" ? "" : "none";
-  $("nasCred").style.display = NAS.mode === "move" ? "none" : "";
-  $("moveGo").textContent = NAS.mode === "move" ? "开始搬" : "开始安装";
+  document.querySelectorAll("#nasPick button").forEach(button => {
+    const selected = button.dataset.host === host;
+    button.setAttribute("aria-pressed", String(selected)); button.querySelector(".radio").classList.toggle("on", selected);
+  });
+  if (!NAS.kind && kind) { $("nasKind").value = kind; NAS.kind = kind; }
+  NAS.mode = installed ? "move" : "install"; $("nasAction").value = NAS.mode;
+  NAS.hostKey = ""; $("movePw").value = ""; updateNasForm();
 }
 function nasStep(key, text) {
   const ul = $("nasSteps"); ul.style.display = "";
   if (!ul.children.length) ul.innerHTML = NAS_STEPS.map(([k, t]) => `<li id="ns-${k}"><span class="dot"></span><span>${t}</span><span class="note"></span></li>`).join("");
   let hit = false;
-  for (const [k] of NAS_STEPS) { const li = $("ns-" + k); if (k === key) { li.className = "on"; hit = true; } else if (!hit) li.className = "ok"; }
+  for (const [k] of NAS_STEPS) { const li = $("ns-" + k); if (k === key) { li.className = "on"; hit = true; li.querySelector(".note").textContent = text || ""; } else if (!hit) li.className = "ok"; }
   if (key !== "upload") $("nasBar").style.display = "none";
 }
 async function doMove() {
-  const a = $("moveAddr").value.trim(); if (!a) { $("moveErr").textContent = "请填 NAS 地址"; return; }
-  $("moveErr").textContent = ""; $("moveGo").disabled = true;
+  if (NAS.done) { closeMove(); return; }
+  if (NAS.busy) return;
+  const a = $("moveAddr").value.trim();
+  if (!NAS.kind) { $("moveErr").textContent = "请先选择飞牛或群晖"; $("nasKind").focus(); return; }
+  if (!a) { $("moveErr").textContent = "请填 NAS 地址"; $("moveAddr").focus(); return; }
+  $("moveErr").textContent = "";
   if (NAS.mode === "move") {
-    $("moveGo").textContent = "正在搬…";
-    const r = await api().move_to_nas(a, $("movePw").value);
-    $("moveGo").disabled = false; $("moveGo").textContent = "开始搬";
-    if (!r.ok) { $("moveErr").textContent = r.error; return; }
-    nasDone(r); return;
+    setNasBusy(true); $("moveGo").textContent = "正在搬…";
+    try {
+      const r = await api().move_to_nas(a, $("movePw").value);
+      setNasBusy(false); updateNasForm();
+      if (!r.ok) { $("moveErr").textContent = r.error; return; }
+      nasDone(r);
+    } catch (e) { setNasBusy(false); $("moveErr").textContent = "迁移连接失败，请检查地址和网页密码"; }
+    return;
   }
   const u = $("nasUser").value.trim(), pw = $("nasPw").value;
-  if (!u || !pw) { $("moveErr").textContent = "请填 NAS 的登录账号和密码"; $("moveGo").disabled = false; return; }
-  $("moveGo").textContent = "安装中…"; $("nasCred").style.display = "none"; $("nasSteps").innerHTML = "";
-  api().install_to_nas(a, u, pw, $("nasOtp").value.trim());
+  if (!u || !pw) { $("moveErr").textContent = "请填 NAS 的登录账号和密码"; return; }
+  const options = {};
+  if (NAS.kind === "fnos") {
+    options.ssh_port = $("fnosSshPort").value; options.app_port = $("fnosAppPort").value;
+    options.directory = $("fnosDirectory").value.trim(); options.ipa_sha256 = $("fnosSha").value.trim(); options.host_key = NAS.hostKey;
+    if (![options.ssh_port, options.app_port].every(v => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 65535)) { $("moveErr").textContent = "SSH 和网页端口必须是 1–65535 的整数"; return; }
+    if (options.ipa_sha256 && !/^[a-fA-F0-9]{64}$/.test(options.ipa_sha256)) { $("moveErr").textContent = "SHA-256 应为 64 位十六进制字符，可先留空"; return; }
+  }
+  setNasBusy(true); $("moveGo").textContent = "安装中…"; $("nasSteps").innerHTML = "";
+  try { await api().install_to_nas(a, u, pw, $("nasOtp").value.trim(), NAS.kind, options); }
+  catch (e) { setNasBusy(false); $("moveErr").textContent = "无法启动部署，请重试"; }
 }
 function nasDone(r) {
-  $("movePw").value = "";
-  $("moveMask").classList.remove("show"); $("nasPw").value = ""; $("nasOtp").value = "";
-  toast(`装好了！${r.devices} 台手机${r.apple_id ? "、Apple ID" : ""}、${r.installs} 个 App 已搬到 NAS。以后打开 ${r.url} 管理，电脑可以关机了`);
-  api().open_url(r.url);
+  setNasBusy(false);
+  for (const id of ["movePw", "nasPw", "nasOtp"]) $(id).value = "";
+  NAS.hostKey = "";
+  if (Object.prototype.hasOwnProperty.call(r, "web_password")) {
+    NAS.done = true; NAS.resultUrl = r.url;
+    $("nasControls").style.display = "none"; $("nasSteps").style.display = "none"; $("nasBar").style.display = "none";
+    $("nasResult").style.display = ""; $("moveCancel").style.display = "none"; $("moveGo").textContent = "完成";
+    $("nasResultText").textContent = r.migration_error ? `NAS 服务已就绪，手机迁移尚未完成。管理地址：${r.url}` : `${r.existing ? "已连接原有服务（未覆盖）" : "部署完成"}，已迁移 ${r.devices} 台手机。管理地址：${r.url}`;
+    $("moveErr").textContent = r.migration_error ? "迁移未完成：" + r.migration_error + "。保存网页密码后，可重新打开此窗口选择「仅迁移」。" : "";
+    $("nasWebPassword").value = r.web_password || "（未设置网页密码）";
+  } else {
+    closeMove(); toast(`已迁移 ${r.devices} 台手机，以后打开 ${r.url} 管理`); api().open_url(r.url);
+  }
 }
+
+$("nasControls").addEventListener("input", () => { $("moveErr").textContent = ""; });
+$("moveMask").addEventListener("keydown", e => {
+  if (e.key === "Escape" && !NAS.busy) { e.preventDefault(); closeMove(); return; }
+  if (e.key !== "Tab") return;
+  const controls = Array.from($("moveMask").querySelectorAll("button,input,select,summary")).filter(el => !el.disabled && el.getClientRects().length);
+  const first = controls[0], last = controls[controls.length - 1];
+  if (!first) { e.preventDefault(); return; }
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
 
 const TV_STEPS = [["connect","连接电视"],["approve","电视上点「允许」"],["download","下载 GuoDuo TV"],["install","安装"],["launch","打开"]];
 async function openTv() {

@@ -4,8 +4,7 @@
   登录 → 检查 Container Manager → 上传镜像（电脑先从 dl.oneduo.app 下载，NAS 不用连 Docker Hub）
   → 导入 → 建项目（host 网络）→ 构建启动 → 等网页起来 → 交给 nasmove 搬手机
 
-目前支持：群晖 DSM 7.2+（Container Manager 的网页接口，和 Container Manager 界面同一套）。
-别的 NAS 以后加 SSH 方式。
+支持群晖 DSM 7.2+（Container Manager 网页接口）和飞牛 fnOS（SSH 内置部署）。
 """
 from __future__ import annotations
 
@@ -324,8 +323,14 @@ def image_file(arch: str, progress: Callable[[float], None]) -> tuple[Path, str]
 
 def install(addr: str, user: str, password: str, otp: str = "",
             step: Callable[[str, str], None] = lambda k, t: None,
-            progress: Callable[[float], None] = lambda p: None) -> dict:
+            progress: Callable[[float], None] = lambda p: None,
+            kind: str = "synology", options: Optional[dict] = None) -> dict:
     """step(key, 文字)：界面显示到哪一步了。返回 {"url": NAS 版网页地址, ...}"""
+    if kind == "fnos":
+        from . import fnosinstall
+        return fnosinstall.install(addr, user, password, options, step, progress)
+    if kind != "synology":
+        raise core.SignError("请选择飞牛或群晖")
     host = addr.strip().replace("http://", "").replace("https://", "").split("/")[0]
     port = None
     if ":" in host:

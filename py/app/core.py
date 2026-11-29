@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
-VERSION = "0.2.8"
+VERSION = "0.2.9"
 # 本分支的安装包不能用上游包自动覆盖，否则会丢失飞牛适配。
 UPSTREAM_SELF_UPDATE = False
 

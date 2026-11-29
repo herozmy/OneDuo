@@ -36,6 +36,7 @@ jobs:
       - name: Validate release version
         run: printf '%s\n' "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-fnos\.[0-9]+$'
       - run: python nas/test_fnos.py
+      - run: python nas/test_nas_install.py
       - run: sh -n nas/install-fnos.sh nas/install-fnos-release.sh nas/entrypoint.sh nas/entrypoint-secondary.sh
 
   desktop:

@@ -22,13 +22,17 @@ datas = [
     (str(REPO / "catalog" / "icons"), "catalog/icons"),
 ]
 binaries = [(str(plume), "bin")]
+# 解包到本地的 Python.framework 保留绝对 OpenSSL 路径，显式收集以支持独立运行。
+if sys.platform == "darwin":
+    for pattern in ("libssl.*.dylib", "libcrypto.*.dylib"):
+        binaries.extend((str(p), ".") for p in (Path(sys.base_prefix) / "lib").glob(pattern))
 
 a = Analysis(
     [str(ROOT / "main.py")],
     pathex=[str(ROOT)],
     binaries=binaries,
     datas=datas,
-    hiddenimports=["app.webui", "app.core", "app.sources", "app.certs", "app.autopilot", "app.selfupdate", "app.nasmove", "app.nasinstall", "app.nasfind"],
+    hiddenimports=["app.webui", "app.core", "app.sources", "app.certs", "app.autopilot", "app.selfupdate", "app.nasmove", "app.nasinstall", "app.nasfind", "app.fnosinstall", "paramiko"],
     excludes=["tkinter", "PIL", "app.ui", "app.server"],
     noarchive=False,
 )

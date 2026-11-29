@@ -17,10 +17,10 @@
 
 本分支的 Windows 安装包、Mac（Intel / Apple 芯片）ZIP、Docker（amd64 / arm64）离线镜像及部署文件统一发布在 **[本仓库 Releases](https://github.com/herozmy/OneDuo/releases)**。上方官网链接指向上游版本，不代表已包含飞牛适配。
 
-所有平台构建通过后才会生成预发布，可在 [发布流水线](https://github.com/herozmy/OneDuo/actions/workflows/release-fnos.yml) 查看进度。下载后用同一 Release 的 `SHA256SUMS` 核对文件；若尚无 Release，说明尚未全部构建成功，不能把 Actions 配置等同于已发布。
+**电脑版 0.2.9**：[本地打包的 Mac 通用版](https://github.com/herozmy/OneDuo/releases/tag/desktop-v0.2.9-fnos.1)新增飞牛 / 群晖选择和内置飞牛部署，无需手动执行脚本。本次只发布 Mac 桌面包；Windows 仍使用旧版，尚未包含此入口。Docker 服务继续使用已发布的 `0.2.8-fnos.1` 镜像。下载后用同一 Release 的 `SHA256SUMS` 核对文件。
 
-- **Windows x64**：`OneDuo-fnos-windows-x64-setup.exe`，未做商业代码签名。
-- **Apple 芯片 Mac / Intel Mac**：分别下载 `OneDuo-fnos-macos-arm64.zip` / `OneDuo-fnos-macos-x64.zip`；只有 ad-hoc 签名，**未经过 Apple 公证**，上游教程中“已公证”的说明不适用于这些 ZIP。
+- **Windows x64（0.2.8 旧版）**：`OneDuo-fnos-windows-x64-setup.exe`，未做商业代码签名；不含电脑版新增的飞牛安装入口。
+- **Apple 芯片 Mac / Intel Mac（0.2.9）**：下载 `OneDuo-0.2.9-fnos.1-macos-universal.zip`，一个包支持两种芯片；只有 ad-hoc 签名，**未经过 Apple 公证**，上游教程中“已公证”的说明不适用于此 ZIP。
 - **Docker 在线镜像**：`ghcr.io/herozmy/oneduo:0.2.8-fnos.1`，同时支持 `linux/amd64` / `linux/arm64`；`fnos` 标签跟随最近推送的飞牛版。
 - **Docker 离线安装**：下载 `oneduo-nas-fnos-amd64.tar.gz` / `oneduo-nas-fnos-arm64.tar.gz`；或解压 `oneduo-fnos-deploy.zip` 到持久目录，运行 `sudo sh install-fnos-release.sh`。
 
@@ -32,7 +32,7 @@ docker pull ghcr.io/herozmy/oneduo:0.2.8-fnos.1
 
 使用仓库的 Compose 时，在对应 `.env` 或 `.env.secondary` 将 `ONETAP_IMAGE` 设置为上述完整镜像地址，再执行对应项目的 `docker compose pull` 和 `up -d`。密码、二合一 IPA 摘要和数据挂载仍按 [NAS 文档](nas/README.md) 配置；已有部署先备份并保留原项目名、端口和数据路径，不能直接用默认配置替换。
 
-**Docker Hub**：另提供 [同步流程及凭据设置](nas/README.md#docker-hub-同步需配置发布凭据)。需配置 `DOCKERHUB_USERNAME` 变量和 `DOCKERHUB_TOKEN` 密钥；成功推送后使用 `<用户名>/oneduo:0.2.8-fnos.1` 或 `:fnos`。未配置凭据时不能把工作流当作已发布的 Docker Hub 镜像。
+**Docker Hub（本地编译推送）**：飞牛 amd64 可直接使用 `herozmy/oneduo:0.2.8-fnos.1-amd64` 或 `herozmy/oneduo:fnos-amd64`；arm64 使用上面的 GHCR 镜像。拉取公开镜像不需要发布令牌。可选的 [Actions 同步及发布凭据设置](nas/README.md#docker-hub-同步需配置发布凭据)仅供维护者使用。
 
 为避免飞牛适配被上游包覆盖，本分支关闭了上游安装器的自身更新提示和自动更新；软件源与已安装 App 的更新不受影响。更新本分支请从本仓库 Releases 手动下载。
 
@@ -196,7 +196,7 @@ docker pull ghcr.io/herozmy/oneduo:0.2.8-fnos.1
 - 需要 NAS 支持 Container Manager（Docker）。入门款（如部分 j / play 系列）不支持就装不了，继续用电脑版即可。
 - 第一次必须用数据线连电脑：苹果要求手机先「信任」一台设备，这一步绕不开。之后就不用线了。
 
-> **已实测群晖（DS923+，DSM 7.4）和飞牛 fnOS（amd64）。** 电脑版「装到 NAS」的全自动安装仍只支持群晖；飞牛使用下面的 Docker 部署步骤。其他 NAS 可参考手动安装。
+> **已实测群晖（DS923+，DSM 7.4）和飞牛 fnOS（amd64）。** 当前源码的电脑版已新增飞牛 SSH 自动安装；旧版安装包仍只支持群晖自动安装。飞牛也可使用下面的 Docker 部署步骤。其他 NAS 可参考手动安装。
 >
 > 其他 NAS 可以手动装：下载 [`dl.oneduo.app/oneduo/nas/`](https://dl.oneduo.app/oneduo/nas/latest.json) 里对应架构的镜像，`docker load -i oneduo-nas-<版本>-<amd64|arm64>.tar.gz`，再用 [`nas/docker-compose.yml`](nas/docker-compose.yml) 启动（必须 `network_mode: host`），然后在电脑版点「装到 NAS」选这台 NAS 搬手机。
 >
@@ -207,6 +207,19 @@ docker pull ghcr.io/herozmy/oneduo:0.2.8-fnos.1
 ### 飞牛 fnOS 使用方法
 
 **前提**：飞牛已安装并启动 Docker，支持 Docker Compose v2；通过 SSH 操作，手机与飞牛在同一局域网。amd64 已实测，arm64 飞牛真机未验证。
+
+#### 电脑版内置部署（Mac 0.2.9 起）
+
+> 使用 [Mac 0.2.9 通用版](https://github.com/herozmy/OneDuo/releases/tag/desktop-v0.2.9-fnos.1)或当前源码；`v0.2.8-fnos.1` 的 Windows / Mac 安装包没有本次新增入口。
+
+在电脑版打开 **「我的手机 → 装到 NAS」**，先选择 **「飞牛 fnOS」或「群晖 DSM」**，再选择：
+
+- **自动安装并迁移**：飞牛填写 IP、SSH 账号和密码；展开「飞牛部署选项」可设置 SSH 端口、持久目录、网页端口和可选的二合一 IPA 摘要。开启 SSH 并准备好 root / sudo 管理员后，程序内置完成镜像拉取、配置创建、启动与迁移，**用户不需要手动执行 sh**。群晖仍走管理员登录及 Container Manager 流程，保留两步验证码支持。
+- **仅迁移到已安装的一键签**：填写已有管理地址（含自定义端口）和网页密码，不需要 SSH 账号，也不重建容器。
+
+飞牛首次 SSH 连接会要求核对主机指纹，密钥变化时拒绝连接。检测到已有运行中的 OneDuo 时复用其端口和网页密码，直接迁移，不覆盖部署；检测到目录、容器或端口冲突时停止。新建服务自动生成网页密码，完成页会显示一次供保存。即使部署成功后手机迁移失败，也会保留管理地址和网页密码以便重试。SSH 密码不写入配置或日志；只在可信局域网内迁移签名资料。
+
+下面保留在线镜像和脚本安装，作为无电脑版时的备用方式。
 
 #### 1. 安装服务
 

@@ -44,6 +44,7 @@ class Api:
         self._apps: dict[str, core.AppEntry] = {}
         self._cancel = threading.Event()
         self._busy = False
+        self._nas_lock = threading.Lock()
         self._sign_lock = threading.Lock()   # 手动安装和自动续签共用，同一时刻只跑一个签名
         self._update = None                  # (版本, 安装包信息)：有新版时由列表刷新填上
         self._pilot = autopilot.Autopilot(lambda: dict(self._apps), self._sign_lock, self._pilot_event)
@@ -520,24 +521,39 @@ class Api:
             log.exception("move to nas failed")
             return {"ok": False, "error": str(e) if isinstance(e, core.SignError) else core.friendly(str(e))}
 
-    def install_to_nas(self, addr, user, password, otp=""):
-        """「装到 NAS」：自动登录群晖 → 装一键签 NAS 版 → 搬手机。进度用 nas_step 推给页面"""
-        from . import nasinstall, nasmove
+    def install_to_nas(self, addr, user, password, otp="", kind="synology", options=None):
+        """按 NAS 类型安装并迁移；SSH/网页密码只在当前调用中使用。"""
+        from . import nasinstall, nasmove, fnosinstall
+        if not self._nas_lock.acquire(blocking=False):
+            self.push("toast", "正在部署 NAS，请等待当前操作完成")
+            return
 
         def work():
+            r = None
             try:
                 r = nasinstall.install(addr, user, password, otp or "",
                                        step=lambda k, t: self.push("nas_step", {"key": k, "text": t}),
-                                       progress=lambda p: self.push("progress", {"step": "nas", "value": p}))
+                                       progress=lambda p: self.push("progress", {"step": "nas", "value": p}),
+                                       kind=kind, options=options)
                 self.push("nas_step", {"key": "move", "text": "把手机和 Apple ID 搬过去…"})
-                m = nasmove.move(r["url"])
+                m = nasmove.move(r["url"], r.get("web_password", ""))
                 core.set_pref("nas_addr", r["url"])
                 self.push("nas_done", {**r, **m})
+            except fnosinstall.NeedHostKey as e:
+                self.push("nas_hostkey", {"host": e.host, "fingerprint": e.fingerprint})
             except nasinstall.NeedOTP as e:
                 self.push("nas_otp", str(e))
             except Exception as e:  # noqa: BLE001
                 log.exception("install to nas failed")
-                self.push("nas_error", str(e) if isinstance(e, core.SignError) else core.friendly(str(e)))
+                message = str(e) if isinstance(e, core.SignError) else core.friendly(str(e))
+                if r and kind == "fnos":
+                    core.set_pref("nas_addr", r["url"])
+                    self.push("nas_done", {**r, "devices": 0, "apple_id": False, "installs": 0,
+                                           "migration_error": message})
+                else:
+                    self.push("nas_error", message)
+            finally:
+                self._nas_lock.release()
         threading.Thread(target=work, daemon=True).start()
 
     # MARK: 装到电视（GuoDuo TV）
