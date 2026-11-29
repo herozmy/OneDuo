@@ -1,6 +1,6 @@
 # 一键签 NAS 版
 
-> ⚠️ **群晖 DS923+（DSM 7.4，x86）与飞牛 fnOS（amd64）已实测**。飞牛已验证 Wi-Fi 安装 LiveContainer + SideStore 二合一版、后台重签覆盖安装及双实例连接手机；Mac 0.2.9 已新增飞牛 SSH 安装入口，Windows 0.2.8 旧版安装包仍只有群晖自动安装。arm64 镜像只在 ARM 容器里验证过签名和网页服务，没在 ARM 群晖实机测过。
+> ⚠️ **群晖 DS923+（DSM 7.4，x86）与飞牛 fnOS（amd64）已实测**。飞牛已验证 Wi-Fi 安装 LiveContainer + SideStore 二合一版、后台重签覆盖安装及双实例连接手机；Windows / Mac 0.2.9 已新增飞牛 SSH 安装入口，0.2.8 旧版安装包仍只有群晖自动安装。arm64 镜像只在 ARM 容器里验证过签名和网页服务，没在 ARM 群晖实机测过。
 > 其他 NAS 可参考手动安装；遇到问题可按文末「给 AI 助手」适配。
 
 群晖 / 威联通 / 任何 x86_64 Linux + Docker。NAS 24 小时开着，免费 Apple ID 签的 App 每 7 天自动续签，电脑关机也不影响。
@@ -9,7 +9,7 @@
 
 ### 电脑版内置部署：先选飞牛 / 群晖
 
-[Mac 0.2.9 通用版](https://github.com/herozmy/OneDuo/releases/tag/desktop-v0.2.9-fnos.1)已把飞牛部署写入电脑版，不再要求用户先运行 `.sh`。Intel / Apple 芯片使用同一个包；Windows 0.2.8 旧包尚未包含此功能，可从当前源码构建。NAS Docker 服务继续使用 `0.2.8-fnos.1` 镜像。
+[Windows / Mac 0.2.9](https://github.com/herozmy/OneDuo/releases/tag/desktop-v0.2.9-fnos.1)已把飞牛部署写入电脑版，不再要求用户先运行 `.sh`。Windows 下载 x64 安装器，Mac Intel / Apple 芯片使用同一个通用包；0.2.8 旧包尚未包含此功能。NAS Docker 服务继续使用 `0.2.8-fnos.1` 镜像。
 
 1. 先在飞牛启用 SSH，并确认 Docker、Docker Compose v2、Python 3 可用；SSH 账号使用 root 或有 sudo 权限的管理员。手机用 USB 连电脑并信任。
 2. 打开电脑版「我的手机 → 装到 NAS」，明确选择「飞牛 fnOS」或「群晖 DSM」。
