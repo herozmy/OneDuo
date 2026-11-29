@@ -41,7 +41,7 @@ mkdir -p data
 compose up -d
 for attempt in $(seq 1 30); do
     if curl -fsS --max-time 2 http://127.0.0.1:8686/api/ping 2>/dev/null | grep -Eq '"oneduo"[[:space:]]*:[[:space:]]*true'; then
-        echo "适配版已就绪（$release）。打开 http://飞牛IP:8686，网页密码见 .env。"
+        echo "适配版已就绪（${release}）。打开 http://飞牛IP:8686，网页密码见 .env。"
         exit 0
     fi
     sleep 1

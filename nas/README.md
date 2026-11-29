@@ -7,6 +7,21 @@
 
 ## 飞牛 fnOS
 
+### 预编译适配版（推荐）
+
+在 [本仓库 Releases](https://github.com/herozmy/OneDuo/releases) 下载 `oneduo-fnos-deploy.zip`，解压到持久目录，运行：
+
+```sh
+sudo sh install-fnos-release.sh
+sudo cat .env
+```
+
+脚本默认使用 `v0.2.8-fnos.1`（可通过 `ONETAP_RELEASE_TAG` 指定后续发布），按架构下载 `oneduo-nas-fnos-{amd64,arm64}.tar.gz`，使用同一 Release 的 `SHA256SUMS` 核对后导入 `oneduo-nas:fnos`，生成网页密码并在 8686 端口启动。只有所有构建通过后 Release 才存在；可在 [Actions](https://github.com/herozmy/OneDuo/actions/workflows/release-fnos.yml) 查看状态。也可手动 `docker load -i` 后在 `.env` 设置 `ONETAP_IMAGE=oneduo-nas:fnos`。
+
+二合一版仍需在 `.env` 配置官方 IPA 的 `ONETAP_LIVECONTAINER_SHA256`，再 `docker compose -p oneduo -f docker-compose.yml up -d`。第二套在 `.env.secondary` 中也设置 `ONETAP_IMAGE=oneduo-nas:fnos`，其余步骤同下文。已有运行实例应先备份、保留原项目名、端口和挂载路径；脚本不会自动接管原镜像配置。
+
+### 上游基础镜像（源码构建的前置步骤）
+
 1. 在飞牛安装并启动 Docker。把本目录的 `install-fnos.sh` 和 `docker-compose.yml` 放在同一个持久目录，例如在自己的存储空间建一个 `docker/oneduo` 文件夹。
 2. SSH 登录飞牛，进入该目录，运行 `sudo sh install-fnos.sh`。脚本按处理器选择 amd64 或 arm64，首次下载约 57 MB 并校验 SHA-256，使用 host 网络和端口 8686 启动。再次运行会沿用本目录的密码和数据。
 3. 用 `sudo cat .env` 查看一键签访问密码，在可信家庭局域网打开 `http://飞牛IP:8686` 登录。迁移会通过该地址传输配对记录和签名资料，请勿将此 HTTP 端口映射到公网。

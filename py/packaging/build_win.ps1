@@ -12,8 +12,9 @@ Write-Host "== 一键签 $ver"
 
 # 1. Python 环境
 $py = @('F:\Python312\python.exe', (Get-Command python -ErrorAction SilentlyContinue).Source) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-if (-not (Test-Path .venv)) { & $py -m venv .venv }
-& .\.venv\Scripts\python.exe -m pip install -q --disable-pip-version-check -i https://pypi.tuna.tsinghua.edu.cn/simple -r requirements-win.txt pyinstaller
+if (-not (Test-Path .venv)) { & $py -m venv .venv; if ($LASTEXITCODE -ne 0) { throw "创建 Python 环境失败" } }
+& .\.venv\Scripts\python.exe -m pip install -q --disable-pip-version-check -r requirements-win.txt pyinstaller
+if ($LASTEXITCODE -ne 0) { throw "安装 Python 打包依赖失败" }
 
 # 2. 签名组件
 $plume = '..\target\release\plumesign.exe'
@@ -44,6 +45,7 @@ if (-not (Test-Path $bj)) {
 # 4. PyInstaller（spec 里 Windows 分支 → dist\一键签\）
 Remove-Item -Recurse -Force build, 'dist\一键签' -ErrorAction SilentlyContinue
 & .\.venv\Scripts\python.exe -m PyInstaller packaging\OneTap.spec --noconfirm --log-level WARN
+if ($LASTEXITCODE -ne 0) { throw "PyInstaller 失败 $LASTEXITCODE" }
 if (-not (Test-Path 'dist\一键签\一键签.exe')) { throw 'PyInstaller 没产出 一键签.exe' }
 
 # 5. Inno Setup

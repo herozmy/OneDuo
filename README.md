@@ -13,6 +13,18 @@
 
 > **本仓库为飞牛 fnOS 适配分支**，保留上游 Windows / Mac 使用教程。飞牛已验证 Wi-Fi 安装、LiveContainer 二合一版后台续签及双实例连接手机；从[飞牛 fnOS 使用方法](#飞牛-fnos-使用方法)开始。官网发布的安装包及基础镜像不包含本分支新增适配。
 
+## 飞牛适配版下载
+
+本分支的 Windows 安装包、Mac（Intel / Apple 芯片）ZIP、Docker（amd64 / arm64）离线镜像及部署文件统一发布在 **[本仓库 Releases](https://github.com/herozmy/OneDuo/releases)**。上方官网链接指向上游版本，不代表已包含飞牛适配。
+
+所有平台构建通过后才会生成预发布，可在 [发布流水线](https://github.com/herozmy/OneDuo/actions/workflows/release-fnos.yml) 查看进度。下载后用同一 Release 的 `SHA256SUMS` 核对文件；若尚无 Release，说明尚未全部构建成功，不能把 Actions 配置等同于已发布。
+
+- **Windows x64**：`OneDuo-fnos-windows-x64-setup.exe`，未做商业代码签名。
+- **Apple 芯片 Mac / Intel Mac**：分别下载 `OneDuo-fnos-macos-arm64.zip` / `OneDuo-fnos-macos-x64.zip`；只有 ad-hoc 签名，**未经过 Apple 公证**，上游教程中“已公证”的说明不适用于这些 ZIP。
+- **Docker**：`oneduo-nas-fnos-amd64.tar.gz` / `oneduo-nas-fnos-arm64.tar.gz`。解压 `oneduo-fnos-deploy.zip` 到持久目录，运行 `sudo sh install-fnos-release.sh`；也可 `docker load -i` 导入镜像 `oneduo-nas:fnos`。
+
+为避免飞牛适配被上游包覆盖，本分支关闭了上游安装器的自身更新提示和自动更新；软件源与已安装 App 的更新不受影响。更新本分支请从本仓库 Releases 手动下载。
+
 ## 同系列项目
 
 - **[DouDuo](https://github.com/81199000/DouDuo)**：第三方抖音客户端，原生 SwiftUI，适配折叠屏内屏 / iPad，推荐、评论、私信、直播都能用。
@@ -185,7 +197,11 @@
 
 **前提**：飞牛已安装并启动 Docker，支持 Docker Compose v2；通过 SSH 操作，手机与飞牛在同一局域网。amd64 已实测，arm64 飞牛真机未验证。
 
-#### 1. 安装基础服务
+#### 1. 安装服务
+
+**优先使用预编译适配版**：从上面的 Releases 下载 `oneduo-fnos-deploy.zip`，解压到飞牛的持久目录后，运行 `sudo sh install-fnos-release.sh`。脚本按 CPU 架构下载本分支镜像、校验 SHA-256，生成独立网页密码并启动服务，无需编译 Rust。默认地址为 `http://飞牛IP:8686`，密码见本目录的 `.env`。已有部署先备份，沿用原项目名、数据路径和端口，不能直接覆盖；脚本会拒绝接管未选择分支镜像的旧 `.env`。
+
+下面是**从源码部署基础镜像**的备用方法，和下载适配版不是同一条路径：
 
 在飞牛上选一个持久目录存放仓库；已安装的用户不要重复克隆部署，更不要修改现有数据挂载路径。
 
@@ -199,7 +215,7 @@ sudo cat .env  # 查看自动生成的网页访问密码，不要分享或提交
 
 脚本会下载匹配 CPU 架构的上游 0.2.5 基础镜像、校验 SHA-256，并启动容器。默认打开 `http://飞牛IP:8686`，用 `.env` 中的 `ONETAP_PASSWORD` 登录。数据保存在该目录的 `data/` 中，重复运行会保留密码与数据。
 
-> **基础服务不等于 LiveContainer 适配版。** 要使用本分支的二合一签名能力，还需按下文构建适配镜像；本仓库暂未发布预编译的适配镜像。
+> **基础服务不等于 LiveContainer 适配版。** 要使用本分支的二合一签名能力，还需按下文构建适配镜像；预编译适配镜像需从本仓库 Releases 下载，不能使用上游镜像替代。
 
 #### 2. 配对手机、登录并安装
 
@@ -212,7 +228,9 @@ sudo cat .env  # 查看自动生成的网页访问密码，不要分享或提交
 
 #### 3. LiveContainer + SideStore 二合一版
 
-先按 [二合一版构建与部署说明](nas/README.md#用飞牛续签-livecontainer--sidestore-二合一版) 编译本仓库的 Linux `plumesign`，使用 [`nas/Dockerfile.livecontainer`](nas/Dockerfile.livecontainer) 构建 `oneduo-nas:0.2.5-livecontainer` 镜像。在 `.env` 配置从官方发布记录核对的 `ONETAP_LIVECONTAINER_SHA256`，再从 `nas` 目录启动：
+使用预编译适配版（`ONETAP_IMAGE=oneduo-nas:fnos`）的用户无需再次编译，在部署目录 `.env` 加入核对过的 `ONETAP_LIVECONTAINER_SHA256`，再运行 `docker compose -p oneduo -f docker-compose.yml up -d`。
+
+从源码构建的用户，先按 [二合一版构建与部署说明](nas/README.md#用飞牛续签-livecontainer--sidestore-二合一版) 编译本仓库的 Linux `plumesign`，使用 [`nas/Dockerfile.livecontainer`](nas/Dockerfile.livecontainer) 构建 `oneduo-nas:0.2.5-livecontainer` 镜像。在 `.env` 配置从官方发布记录核对的 `ONETAP_LIVECONTAINER_SHA256`，再从 `nas` 目录启动：
 
 ```sh
 # 已有部署须沿用原 Compose 项目名；首次使用安装脚本的默认项目名是 oneduo
@@ -227,7 +245,7 @@ docker compose -p oneduo -f docker-compose.yml -f docker-compose.livecontainer.y
 
 #### 4. 两个 Apple ID：运行第二套实例
 
-使用 [`nas/docker-compose.secondary.yml`](nas/docker-compose.secondary.yml) 和 [`nas/entrypoint-secondary.sh`](nas/entrypoint-secondary.sh)，按 [第二套部署步骤](nas/README.md#第二套-oneduo独立-apple-id) 创建独立密码与 `data-secondary/`。仅复制手机配对记录，不复制第一套账号和安装记录；新实例默认访问 `http://飞牛IP:18687`，首次安装时登录新 Apple ID。
+使用 [`nas/docker-compose.secondary.yml`](nas/docker-compose.secondary.yml) 和 [`nas/entrypoint-secondary.sh`](nas/entrypoint-secondary.sh)，按 [第二套部署步骤](nas/README.md#第二套-oneduo独立-apple-id) 创建独立密码与 `data-secondary/`；使用预编译版时在 `.env.secondary` 加 `ONETAP_IMAGE=oneduo-nas:fnos`。仅复制手机配对记录，不复制第一套账号和安装记录；新实例默认访问 `http://飞牛IP:18687`，首次安装时登录新 Apple ID。
 
 - 原实例保留旧账号，继续给原 App 续签；第二套只维护新账号签的 App。不要让两套同时向同一台手机安装或续签。
 - 第二套使用独立 `netmuxd` TCP 端口 `27016` 并关闭重复心跳，第一套继续维护心跳，两套服务都要保持运行。

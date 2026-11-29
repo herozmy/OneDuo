@@ -41,7 +41,7 @@ echo '{"oneduo": true}' ''')
 
     def install(self, **env):
         return subprocess.run(["sh", "install-fnos.sh"], cwd=self.work,
-                              env={**self.env, **env}, capture_output=True, text=True)
+                              env={**self.env, **env}, capture_output=True, text=True, errors="replace")
 
     def test_creates_private_password_and_preserves_it_on_rerun(self):
         first = self.install()
@@ -90,6 +90,48 @@ exit 1''')
         calls = (self.work / "calls").read_text()
         self.assertNotIn("load -i", calls)
         self.assertNotIn("up -d", calls)
+
+    def release_install(self, **env):
+        shutil.copy2(ROOT / "nas/install-fnos-release.sh", self.work / "install-fnos-release.sh")
+        self.stub("docker", '''echo "$*" >> "$CALL_LOG"
+case "$*" in
+  *"config --images") echo oneduo-nas:fnos ;;
+  *"org.opencontainers.image.version"*) echo v0.2.8-fnos.1 ;;
+  image*) echo linux/amd64 ;;
+esac''')
+        return subprocess.run(["sh", "install-fnos-release.sh"], cwd=self.work,
+                              env={**self.env, **env}, capture_output=True, text=True, errors="replace")
+
+    def test_release_loaded_image_creates_private_configuration(self):
+        r = self.release_install()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        p = self.work / ".env"
+        self.assertIn("ONETAP_IMAGE=oneduo-nas:fnos", p.read_text())
+        self.assertEqual(p.stat().st_mode & 0o777, 0o600)
+
+    def test_release_rejects_invalid_tag(self):
+        r = self.release_install(ONETAP_RELEASE_TAG="../../other")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse((self.work / ".env").exists())
+
+    def test_release_never_takes_over_existing_configuration(self):
+        p = self.work / ".env"
+        original = "ONETAP_PASSWORD=old-password\n"
+        p.write_text(original)
+        r = self.release_install()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(p.read_text(), original)
+        self.assertNotIn("up -d", (self.work / "calls").read_text())
+
+
+class ForkUpdateTests(unittest.TestCase):
+    def test_packaged_fork_never_updates_to_upstream(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "py"))
+        from app import selfupdate
+        with patch.object(sys, "frozen", True, create=True), \
+             patch.object(selfupdate, "platform_key", return_value="windows"):
+            self.assertFalse(selfupdate.can_self_update())
 
 
 class DiscoveryTests(unittest.TestCase):
