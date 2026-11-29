@@ -11,6 +11,8 @@
 
 > ⭐ **点个 Star，再关注 [@81199000](https://github.com/81199000)，避免走失。** 官网 **[oneduo.app](https://oneduo.app)** 是长期固定入口，以后仓库再搬家也能从官网找到。
 
+> **本仓库为飞牛 fnOS 适配分支**，保留上游 Windows / Mac 使用教程。飞牛已验证 Wi-Fi 安装、LiveContainer 二合一版后台续签及双实例连接手机；从[飞牛 fnOS 使用方法](#飞牛-fnos-使用方法)开始。官网发布的安装包及基础镜像不包含本分支新增适配。
+
 ## 同系列项目
 
 - **[DouDuo](https://github.com/81199000/DouDuo)**：第三方抖音客户端，原生 SwiftUI，适配折叠屏内屏 / iPad，推荐、评论、私信、直播都能用。
@@ -148,6 +150,8 @@
 
 家里有 NAS 的话，可以把一键签装到 NAS 上。NAS 24 小时开着，手机回家连上 Wi‑Fi 就自动续签、自动更新，电脑可以关机。
 
+#### 群晖：电脑版自动安装
+
 1. 手机用数据线连电脑、解锁。打开一键签 →「我的手机」→ 最下面 **装到 NAS**。
 
    ![装到 NAS](docs/tutorial/14-nas-entry.png)
@@ -164,18 +168,72 @@
 
 说明：
 
-- **账号密码只用来这一次自动安装**，不保存。NAS 版只在家里局域网用；要映射到外网，在 Container Manager 里给 oneduo 加环境变量 `ONETAP_PASSWORD=你的密码`。
+- **NAS 管理员账号密码只用来这一次自动安装**，不保存。网页使用 `ONETAP_PASSWORD` 设置访问密码；仅在可信局域网使用，不要将 HTTP 服务映射到公网。
 - 再点一次「装到 NAS」→「升级 / 重装」就是升级到最新版，数据保留。
 - 需要 NAS 支持 Container Manager（Docker）。入门款（如部分 j / play 系列）不支持就装不了，继续用电脑版即可。
 - 第一次必须用数据线连电脑：苹果要求手机先「信任」一台设备，这一步绕不开。之后就不用线了。
 
-> **⚠️ 目前只在群晖（DS923+，DSM 7.4）上实测过。** 飞牛、威联通、绿联、极空间、Unraid 等其他 NAS 还没有测，「装到 NAS」的全自动安装也只支持群晖。
+> **已实测群晖（DS923+，DSM 7.4）和飞牛 fnOS（amd64）。** 电脑版「装到 NAS」的全自动安装仍只支持群晖；飞牛使用下面的 Docker 部署步骤。其他 NAS 可参考手动安装。
 >
 > 其他 NAS 可以手动装：下载 [`dl.oneduo.app/oneduo/nas/`](https://dl.oneduo.app/oneduo/nas/latest.json) 里对应架构的镜像，`docker load -i oneduo-nas-<版本>-<amd64|arm64>.tar.gz`，再用 [`nas/docker-compose.yml`](nas/docker-compose.yml) 启动（必须 `network_mode: host`），然后在电脑版点「装到 NAS」选这台 NAS 搬手机。
 >
 > **装不了？** 一键签是开源的。
 > - 到 **抖音搜「一键签」** 给我们留言反馈：NAS 品牌型号、系统版本、卡在哪一步、报错截图。
 > - 也可以让 AI 编程助手（Claude Code、Codex、Cursor 等）读本仓库的 [`nas/README.md`](nas/README.md) 和 [`py/app/nasinstall.py`](py/app/nasinstall.py)，按你的 NAS 改好后自己编译安装。改通了欢迎提 PR，让更多人能用。
+
+### 飞牛 fnOS 使用方法
+
+**前提**：飞牛已安装并启动 Docker，支持 Docker Compose v2；通过 SSH 操作，手机与飞牛在同一局域网。amd64 已实测，arm64 飞牛真机未验证。
+
+#### 1. 安装基础服务
+
+在飞牛上选一个持久目录存放仓库；已安装的用户不要重复克隆部署，更不要修改现有数据挂载路径。
+
+```sh
+# 需要 Git；也可下载本仓库 ZIP 后解压到持久目录
+git clone https://github.com/herozmy/OneDuo.git
+cd OneDuo/nas
+sudo sh install-fnos.sh
+sudo cat .env  # 查看自动生成的网页访问密码，不要分享或提交到 Git
+```
+
+脚本会下载匹配 CPU 架构的上游 0.2.5 基础镜像、校验 SHA-256，并启动容器。默认打开 `http://飞牛IP:8686`，用 `.env` 中的 `ONETAP_PASSWORD` 登录。数据保存在该目录的 `data/` 中，重复运行会保留密码与数据。
+
+> **基础服务不等于 LiveContainer 适配版。** 要使用本分支的二合一签名能力，还需按下文构建适配镜像；本仓库暂未发布预编译的适配镜像。
+
+#### 2. 配对手机、登录并安装
+
+1. iPhone 先用数据线连电脑，解锁并选择「信任」，保持与飞牛连接同一局域网。
+2. 使用本分支电脑版的「我的手机 → 装到 NAS」，选择已安装的飞牛，输入**一键签网页密码**并「开始搬」。未发现时选择「手动连接已安装的一键签」；自定义端口要填写完整地址。上游电脑版若没有密码输入框，可用 [NAS 文档中的 Mac 迁移命令](nas/README.md#飞牛-fnos)。
+3. 在飞牛网页确认能看到手机，选择「免费 Apple ID」，添加 IPA 并点击「一键安装」。首次登录时输入 Apple ID、密码和验证码；不要把它们提供给他人。
+4. 按手机提示信任开发者、开启开发者模式。在「我的手机」启用自动续签总开关和 App 旁的「自动」。
+
+免费签名有效期为 7 天，后台会在剩余不足两天且手机可连接时尝试续签。保持飞牛服务运行、手机能在局域网中连接；Apple ID 登录过期后需重新登录。导入外部证书签名的方法见上面的「用证书签名」。
+
+#### 3. LiveContainer + SideStore 二合一版
+
+先按 [二合一版构建与部署说明](nas/README.md#用飞牛续签-livecontainer--sidestore-二合一版) 编译本仓库的 Linux `plumesign`，使用 [`nas/Dockerfile.livecontainer`](nas/Dockerfile.livecontainer) 构建 `oneduo-nas:0.2.5-livecontainer` 镜像。在 `.env` 配置从官方发布记录核对的 `ONETAP_LIVECONTAINER_SHA256`，再从 `nas` 目录启动：
+
+```sh
+# 已有部署须沿用原 Compose 项目名；首次使用安装脚本的默认项目名是 oneduo
+docker compose -p oneduo -f docker-compose.yml -f docker-compose.livecontainer.yml config --quiet
+docker compose -p oneduo -f docker-compose.yml -f docker-compose.livecontainer.yml up -d
+```
+
+- 先备份手机内的 LiveContainer 数据，再在网页添加**原始官方二合一 IPA**，使用原 Apple ID 安装；覆盖安装还需沿用原开发团队和包标识。
+- IPA 摘要缺失或不符会拒绝签名；更换 IPA 时重新核对并更新摘要。签名会把证书和私钥嵌入内置 SideStore，只信任核对过的官方文件。
+- 安装后可在 LiveContainer 设置中尝试「从 SideStore 导入证书」，找不到时需导入与当前签名匹配的 `.p12`；再运行免 JIT 模式诊断并测试内层 App。
+- 后续由飞牛给外层 LiveContainer 自动续签，无需再靠 SideStore 手动刷新。**外层安装与后台续签已验证，内层 App 和免 JIT 状态需在手机上确认。**
+
+#### 4. 两个 Apple ID：运行第二套实例
+
+使用 [`nas/docker-compose.secondary.yml`](nas/docker-compose.secondary.yml) 和 [`nas/entrypoint-secondary.sh`](nas/entrypoint-secondary.sh)，按 [第二套部署步骤](nas/README.md#第二套-oneduo独立-apple-id) 创建独立密码与 `data-secondary/`。仅复制手机配对记录，不复制第一套账号和安装记录；新实例默认访问 `http://飞牛IP:18687`，首次安装时登录新 Apple ID。
+
+- 原实例保留旧账号，继续给原 App 续签；第二套只维护新账号签的 App。不要让两套同时向同一台手机安装或续签。
+- 第二套使用独立 `netmuxd` TCP 端口 `27016` 并关闭重复心跳，第一套继续维护心跳，两套服务都要保持运行。
+- **增加实例或 Apple ID 不会增加同一台 iPhone 的 3 个免费自签 App 名额。**
+
+备份请保存各实例的数据目录和对应 `.env` 文件。证书、私钥、手机配对资料和账号令牌不得提交仓库，HTTP 服务不得映射到公网。完整操作、构建方法与回归检查见 [NAS 部署文档](nas/README.md)。
 
 ## 常见问题
 
