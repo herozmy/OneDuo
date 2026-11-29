@@ -24,5 +24,5 @@ RUN chmod +x /opt/oneduo/bin/* /opt/oneduo/entrypoint.sh && pip install --no-cac
 
 VOLUME /data
 EXPOSE 8686
-HEALTHCHECK --interval=60s --timeout=5s CMD python3 -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8686/api/ping',timeout=4)" || exit 1
+HEALTHCHECK --interval=60s --timeout=5s CMD python3 -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/api/ping' % os.environ['ONETAP_PORT'],timeout=4)" || exit 1
 ENTRYPOINT ["/opt/oneduo/entrypoint.sh"]

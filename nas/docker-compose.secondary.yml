@@ -1,0 +1,15 @@
+# 单独使用此文件；不合并到第一套 compose，不共用第一套 data 或 .env。
+services:
+  oneduo-secondary:
+    image: oneduo-nas:0.2.5-livecontainer
+    container_name: oneduo-secondary
+    network_mode: host
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/opt/oneduo/secondary-entrypoint.sh"]
+    volumes:
+      - ./data-secondary:/data
+      - ./entrypoint-secondary.sh:/opt/oneduo/secondary-entrypoint.sh:ro
+    environment:
+      ONETAP_PORT: "18687"
+      ONETAP_PASSWORD: ${ONETAP_PASSWORD_SECONDARY:?请在 .env.secondary 设置独立网页密码}
+      ONETAP_LIVECONTAINER_SHA256: ${ONETAP_LIVECONTAINER_SHA256:-}

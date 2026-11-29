@@ -1,0 +1,7 @@
+# 从仓库根目录构建；nas/bin/plumesign 必须是本仓库编译的 Linux 静态程序。
+FROM oneduo-nas:0.2.5
+COPY nas/bin/plumesign /opt/oneduo/bin/plumesign
+COPY py/app /opt/oneduo/app
+COPY nas/entrypoint.sh /opt/oneduo/entrypoint.sh
+RUN chmod +x /opt/oneduo/bin/plumesign /opt/oneduo/entrypoint.sh
+HEALTHCHECK --interval=60s --timeout=5s CMD python3 -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/api/ping' % os.environ['ONETAP_PORT'],timeout=4)" || exit 1

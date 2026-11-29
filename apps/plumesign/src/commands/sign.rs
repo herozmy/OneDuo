@@ -1,10 +1,12 @@
-use std::path::PathBuf;
+use std::{io::Read, path::PathBuf};
 
 use anyhow::Result;
 use clap::Args;
 
 use plume_core::{CertificateIdentity, MobileProvision};
-use plume_utils::{Bundle, Package, PlistInfoTrait, Signer, SignerMode, SignerOptions};
+use plume_utils::{Bundle, Package, PlistInfoTrait, Signer, SignerApp, SignerMode, SignerOptions};
+
+use sha2::{Digest, Sha256};
 
 use crate::{
     commands::{
@@ -72,14 +74,6 @@ pub async fn execute(args: SignArgs) -> Result<()> {
         ));
     }
 
-    let mut options = SignerOptions {
-        custom_identifier: args.bundle_identifier,
-        custom_name: args.name,
-        custom_version: args.version,
-        tweaks: args.tweaks,
-        ..Default::default()
-    };
-
     let (bundle, package) = if args.package.is_dir() {
         log::warn!("⚠️  Signing bundle in place: {}", args.package.display());
         if args.output.is_some() {
@@ -92,6 +86,40 @@ pub async fn execute(args: SignArgs) -> Result<()> {
         let pkg = Package::new(args.package.clone())?;
         let bundle = pkg.get_package_bundle()?;
         (bundle, Some(pkg))
+    };
+
+    let mut defaults = SignerOptions::default();
+    if let (true, Some(pkg)) = (args.apple_id, &package) {
+        let mut detected = SignerOptions::default();
+        pkg.load_into_signer_options(&mut detected);
+        if detected.app == SignerApp::LiveContainerAndSideStore {
+            // This profile embeds the developer signing key inside SideStore.
+            // Verify the exact staged archive before enabling it.
+            let mut file = std::fs::File::open(pkg.package_file())?;
+            let mut hash = Sha256::new();
+            let mut buffer = [0u8; 65536];
+            loop {
+                let n = file.read(&mut buffer)?;
+                if n == 0 {
+                    break;
+                }
+                hash.update(&buffer[..n]);
+            }
+            let digest = hex::encode(hash.finalize());
+            let trusted = std::env::var("ONETAP_LIVECONTAINER_SHA256").unwrap_or_default();
+            anyhow::ensure!(
+                digest == trusted,
+                "二合一 IPA 与 NAS 配置的官方发布文件 SHA-256 不符"
+            );
+            defaults = detected;
+        }
+    }
+    let mut options = SignerOptions {
+        custom_identifier: args.bundle_identifier,
+        custom_name: args.name,
+        custom_version: args.version,
+        tweaks: args.tweaks,
+        ..defaults
     };
 
     let (mut signer, team_id_opt) = if let Some(ref p12_path) = args.p12 {
@@ -113,13 +141,20 @@ pub async fn execute(args: SignArgs) -> Result<()> {
     } else if args.apple_id {
         let session = get_authenticated_account().await?;
         let team_id = teams(&session).await?;
+        let mut keep_existing_certificates = || false;
+        let on_reset: Option<&mut dyn FnMut() -> bool> =
+            if options.app == SignerApp::LiveContainerAndSideStore {
+                Some(&mut keep_existing_certificates)
+            } else {
+                None
+            };
         let cert_identity = CertificateIdentity::new_with_session(
             &session,
             get_data_path(),
             None,
             &team_id,
             false,
-            None,
+            on_reset,
         )
         .await?;
 

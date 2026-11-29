@@ -1,9 +1,71 @@
 # 一键签 NAS 版
 
-> ⚠️ **目前只在群晖 DS923+（DSM 7.4，x86）上实测过**，全自动安装只支持群晖。arm64 镜像只在 ARM 容器里验证过签名和网页服务，没在 ARM 群晖实机测过。
-> 其他 NAS 装不了：抖音搜「一键签」反馈；或者让 AI 编程助手读这份文档和 `py/app/nasinstall.py`，按你的 NAS 修改、编译、安装（见文末「给 AI 助手」）。
+> ⚠️ **群晖 DS923+（DSM 7.4，x86）与飞牛 fnOS（amd64）已实测**。飞牛已验证 Wi-Fi 安装 LiveContainer + SideStore 二合一版、后台重签覆盖安装及双实例连接手机；电脑版直接安装仍只支持群晖。arm64 镜像只在 ARM 容器里验证过签名和网页服务，没在 ARM 群晖实机测过。
+> 其他 NAS 可参考手动安装；遇到问题可按文末「给 AI 助手」适配。
 
 群晖 / 威联通 / 任何 x86_64 Linux + Docker。NAS 24 小时开着，免费 Apple ID 签的 App 每 7 天自动续签，电脑关机也不影响。
+
+## 飞牛 fnOS
+
+1. 在飞牛安装并启动 Docker。把本目录的 `install-fnos.sh` 和 `docker-compose.yml` 放在同一个持久目录，例如在自己的存储空间建一个 `docker/oneduo` 文件夹。
+2. SSH 登录飞牛，进入该目录，运行 `sudo sh install-fnos.sh`。脚本按处理器选择 amd64 或 arm64，首次下载约 57 MB 并校验 SHA-256，使用 host 网络和端口 8686 启动。再次运行会沿用本目录的密码和数据。
+3. 用 `sudo cat .env` 查看一键签访问密码，在可信家庭局域网打开 `http://飞牛IP:8686` 登录。迁移会通过该地址传输配对记录和签名资料，请勿将此 HTTP 端口映射到公网。
+4. iPhone 用 USB 连电脑、解锁并点「信任」，同时接入与飞牛同一局域网的 Wi-Fi。用本仓库的电脑版打开「我的手机 → 装到 NAS」，选已安装的飞牛，核对地址，填**一键签网页访问密码**，点「开始搬」。若没有发现设备，选「手动连接已安装的一键签」并填飞牛 IP。
+5. 如果使用上游已发布的电脑版，界面可能没有网页密码输入框。也可以在已配对的 Mac 上，从本仓库根目录运行以下命令完成同一迁移，密码在终端中隐藏输入。
+
+   ```sh
+   PYTHONPATH=py python3 -c 'from app.nasmove import move; from getpass import getpass; print(move(input("飞牛内网 IP：").strip(), getpass("一键签访问密码：")))'
+   ```
+
+6. 在飞牛网页确认能看到手机。在「设置 → 签名方式 → 导入证书」选择自己的 `.p12`、证书密码和覆盖该手机的 `.mobileprovision`，然后到「装 App」选择 IPA 安装。使用免费 Apple ID 的用户无需导入外部证书：选择「免费 Apple ID」，点「一键安装」时登录并完成双重认证，也可迁移桌面登录状态。装好后在「我的手机」开启自动续签。
+
+备份时一起保存本目录的 `data/` 与 `.env`。首次安装需要 Docker Compose v2、可用的 8686 端口及访问上游镜像下载站的网络。
+
+### 用飞牛续签 LiveContainer + SideStore 二合一版
+
+此仓库修改后的 `plumesign` 识别二合一 IPA，并复用专用签名配置。**上面的安装脚本下载的是上游 0.2.5 基础镜像，不包含此源码适配**。首次按上面的步骤导入基础镜像后，在仓库根目录使用本仓库编译的、与 NAS 架构相同的 Linux 静态 `plumesign` 构建适配镜像：
+
+```sh
+# 编译方法见下文；将编译产物放到 nas/bin/plumesign
+# Docker daemon 中应已存在 oneduo-nas:0.2.5 基础镜像
+# 请保持仓库内无个人账号、证书、缓存等数据，只复制源码
+# （也可用下文 nas/build.sh 从源码构建完整镜像）
+docker build --pull=false -f nas/Dockerfile.livecontainer -t oneduo-nas:0.2.5-livecontainer .
+```
+
+在 `nas/.env` 中保留安装脚本生成的 `ONETAP_PASSWORD`，另加 `ONETAP_LIVECONTAINER_SHA256=<官方二合一 IPA 的完整 SHA-256>`。从 [LiveContainer 官方发布记录](https://github.com/LiveContainer/LiveContainer/releases) 核对对应文件摘要；不要仅凭不明来源文件自己算出的摘要信任它。然后在 `nas` 目录切换镜像（已有安装应保持原 Compose 项目名和数据挂载路径）：
+
+```sh
+docker compose -p oneduo -f docker-compose.yml -f docker-compose.livecontainer.yml config --quiet
+docker compose -p oneduo -f docker-compose.yml -f docker-compose.livecontainer.yml up -d
+```
+
+签名流程会先校验原始 IPA 摘要。摘要缺失或不符会拒绝二合一签名；升级 IPA 时要重新核对并更新摘要。二合一签名会将当前签名证书及私钥写入内置 SideStore，因此只应信任核对过的官方 IPA。此流程遇到证书数量上限会失败退出，不会自动撤销已有证书。
+
+先备份现有 LiveContainer 数据，在 OneDuo 选择「免费 Apple ID」，添加原始官方二合一 IPA 并安装。覆盖原安装需沿用原开发团队和包标识，否则可能成为另一个 App。首次打开后可尝试从内置 SideStore 导入证书；若找不到证书，需导出与当前签名身份匹配的 `.p12`，从 LiveContainer 设置直接导入，再运行 JIT-Less Mode Diagnose。**NAS 侧安装和续签已验证；内层 App 启动与免 JIT 诊断需在手机上另行确认。**
+
+在飞牛网页「我的手机」启用总开关和 LiveContainer 条目的「自动」。后续使用 NAS 保存的同一份 IPA，在剩余不足两天且手机可连接时尝试续签；Apple ID 会话过期后仍需手动重新登录。免费签名每台设备同时最多 3 个 App，换 Apple ID 或增加容器不增加名额。
+
+### 第二套 OneDuo：独立 Apple ID
+
+保留第一套不动，第二套使用独立容器、数据目录和网页端口 `18687`。`netmuxd` 的独立 TCP 端口为 `27016`（仅监听回环地址），Unix socket 在各容器内部隔离。第二套关闭重复心跳，第一套继续维护手机心跳。两套都须保持运行，且不要同时向同一台手机安装或续签。
+
+在 `nas` 目录运行（使用上面构建的适配镜像；`18687` 和 `27016` 须未被占用）：
+
+```sh
+umask 077
+# 首次创建；已有文件不覆盖。此密码不同于第一套及 Apple ID 密码
+(set -C; printf 'ONETAP_PASSWORD_SECONDARY=%s\n' "$(openssl rand -hex 16)" > .env.secondary)
+mkdir -p data-secondary/lockdown
+# 只复制手机配对记录，不复制 app/、config/，避免带入旧账号和续签任务
+cp data/lockdown/*.plist data-secondary/lockdown/
+docker compose --env-file .env.secondary -p oneduo-secondary -f docker-compose.secondary.yml config --quiet
+docker compose --env-file .env.secondary -p oneduo-secondary -f docker-compose.secondary.yml up -d
+```
+
+若第二套也签二合一版，在 `.env.secondary` 加入核对过的 `ONETAP_LIVECONTAINER_SHA256` 后重新 `up -d`。用 `http://飞牛IP:18687` 和 `.env.secondary` 的网页密码访问，首次安装时输入新 Apple ID。第一套继续使用原地址、原账号。当前自动续签记录不绑定各自 Apple ID，各实例只管理自己账号签的 App；不要让两套同时维护同一安装。不要为第二套执行完整的「搬到 NAS」，否则会连旧账号和安装记录一起迁入。
+
+备份第二套时保存 `data-secondary/`、`.env.secondary` 和对应 Compose/启动脚本。私钥、`.p12`、配对资料、Apple ID 登录令牌、网页密码均不得提交仓库或映射到公网。
 
 ## 用户怎么装
 
@@ -24,19 +86,33 @@
 
 ```sh
 # Linux 版 plumesign（静态，musl）
-docker run --rm --platform linux/amd64 -v $PWD:/src rust:1-alpine sh -c \
-  'apk add musl-dev openssl-dev openssl-libs-static pkgconfig perl make && cd /src && \
-   OPENSSL_STATIC=1 CARGO_TARGET_DIR=/src/target-linux-x86_64 cargo build --release -p plumesign'
-mkdir -p nas/bin && cp target-linux-x86_64/release/plumesign nas/bin/
+docker run --rm --platform linux/amd64 -v "$PWD:/src" rust:1-alpine sh -c \
+  'apk add musl-dev openssl-dev openssl-libs-static pkgconfig perl make cmake g++ git && cd /src && \
+   OPENSSL_STATIC=1 CARGO_TARGET_DIR=/src/target-linux-x86_64 cargo build --release --locked -p plumesign'
+mkdir -p nas/bin/amd64
+cp target-linux-x86_64/release/plumesign nas/bin/amd64/plumesign
+# 仅构建 Dockerfile.livecontainer 时，另复制到 nas/bin/plumesign
+cp nas/bin/amd64/plumesign nas/bin/plumesign
 # netmuxd：github.com/jkcoxson/netmuxd 同样在 rust:1-alpine 里 cargo build --release，产物放 nas/bin/netmuxd
 # 放到 nas/bin/amd64/、nas/bin/arm64/（arm64 在 Apple 芯片 Mac 上用 --platform linux/arm64 原生编）
 ./nas/build.sh        # → dist/nas/oneduo-nas-<版本>-{amd64,arm64}.tar.gz
 ```
 
+## 回归检查
+
+```sh
+python3 nas/test_fnos.py  # 模拟安装成功、重复运行、架构/镜像不匹配、坏摘要、网页未就绪及发现 NAS
+# 在已构建适配镜像的 Docker 主机检查 IPA 信任校验；不挂载账号，不连接手机、不访问网络
+python3 nas/check_livecontainer.py /path/to/official.ipa <从官方核对的SHA-256>
+```
+
+`check_livecontainer.py` 需要 Python 3.11+、Docker 和官方原始二合一 IPA；验证摘要缺失/错误时拒绝，正确时通过文件校验后停在「未登录账号」。手机首装和后台续签仍需单独在已备份的真机上验证。
+
 ## 环境变量
 
 - `ONETAP_PORT` 端口（默认 8686）
-- `ONETAP_PASSWORD` 访问密码。只在家里局域网用可以不设；做了外网端口映射**必须设**。
+- `ONETAP_PASSWORD` 网页访问密码，飞牛安装脚本自动生成。即使有密码，也不要将 HTTP 服务映射到公网。
+- `ONETAP_LIVECONTAINER_SHA256` 信任的官方二合一 IPA 摘要；仅适配版签名程序使用，默认不信任任何二合一 IPA。
 
 ## 给 AI 助手：适配其他 NAS
 

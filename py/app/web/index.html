@@ -211,7 +211,9 @@
   <h3>装到 NAS</h3>
   <p class="dim" style="margin-top:-4px">装好后 NAS 24 小时自动续签，电脑可以关机。<b>手机先用数据线连着这台电脑、解锁。</b></p>
   <div id="nasPick"></div>
+  <button class="ghost" onclick="pickNas($('moveAddr').value,true)">手动连接已安装的一键签</button>
   <label>NAS 地址</label><input id="moveAddr" placeholder="例如 192.168.1.10" spellcheck="false" autocomplete="off">
+  <div id="moveAccess" style="display:none"><label>一键签网页访问密码（未设置可留空）</label><input id="movePw" type="password" autocomplete="off"></div>
   <div id="nasCred">
     <label>NAS 登录账号（管理员）</label><input id="nasUser" autocomplete="off" spellcheck="false">
     <label>密码</label><input id="nasPw" type="password" autocomplete="off">
@@ -428,6 +430,7 @@ function renderMine() {
 const NAS_STEPS = [["connect","连接 NAS"],["login","登录"],["check","检查 Docker"],["upload","上传一键签 NAS 版"],["import","导入"],["project","创建并启动"],["wait","等它启动"],["move","搬手机和 Apple ID"]];
 let NAS = { mode: "install" };
 async function openMove() {
+  NAS.mode = "install"; $("moveAccess").style.display = "none"; $("movePw").value = "";
   $("moveErr").textContent = ""; $("moveGo").disabled = false; $("moveGo").textContent = "开始安装";
   $("nasSteps").style.display = "none"; $("nasBar").style.display = "none"; $("nasCred").style.display = "";
   $("nasOtpBox").style.display = "none"; $("nasOtp").value = "";
@@ -436,15 +439,16 @@ async function openMove() {
   $("moveMask").classList.add("show");
   const list = await api().find_nas();
   if (!list.length) { $("nasPick").innerHTML = '<div class="dim" style="font-size:13px">没自动找到，手动填 NAS 的 IP 地址</div>'; return; }
-  $("nasPick").innerHTML = list.map(n => `<div class="srow" style="cursor:pointer" onclick="pickNas('${n.host}', ${!!n.installed && n.kind !== "synology" ? 1 : 0}, ${n.installed ? 1 : 0})">
+  $("nasPick").innerHTML = list.map(n => `<div class="srow" style="cursor:pointer" onclick="pickNas('${n.host}', ${n.installed ? 1 : 0})">
     <span class="radio"></span><div class="t"><h4>${esc(n.name)} <span class="m" style="display:inline">${esc(n.host)}</span></h4>
-    <div class="m">${n.installed ? "已经装了一键签 NAS 版，点「开始搬」把手机搬过去" + (n.kind === "synology" ? `<span class=\"link\" style=\"margin-left:8px\" onclick=\"event.stopPropagation();pickNas('${n.host}',0,0)\">升级 / 重装</span>` : "") : n.docker === false ? "没装 Container Manager：先去套件中心装上" : "可以自动安装"}</div></div></div>`).join("");
-  pickNas(list[0].host, list[0].kind === "oneduo" ? 1 : 0, list[0].installed ? 1 : 0);
+    <div class="m">${n.installed ? "已经装了一键签 NAS 版，点「开始搬」把手机搬过去" + (n.kind === "synology" ? `<span class=\"link\" style=\"margin-left:8px\" onclick=\"event.stopPropagation();pickNas('${n.host}',false)\">升级 / 重装</span>` : "") : n.docker === false ? "没装 Container Manager：先去套件中心装上" : "可以自动安装"}</div></div></div>`).join("");
+  pickNas(list[0].host, list[0].installed);
 }
-function pickNas(host, onlyMove, installed) {
+function pickNas(host, installed) {
   $("moveAddr").value = host;
   document.querySelectorAll("#nasPick .radio").forEach((r, i) => r.classList.toggle("on", r.closest(".srow").textContent.includes(host)));
   NAS.mode = installed ? "move" : "install";
+  $("movePw").value = ""; $("moveAccess").style.display = NAS.mode === "move" ? "" : "none";
   $("nasCred").style.display = NAS.mode === "move" ? "none" : "";
   $("moveGo").textContent = NAS.mode === "move" ? "开始搬" : "开始安装";
 }
@@ -460,7 +464,7 @@ async function doMove() {
   $("moveErr").textContent = ""; $("moveGo").disabled = true;
   if (NAS.mode === "move") {
     $("moveGo").textContent = "正在搬…";
-    const r = await api().move_to_nas(a, "");
+    const r = await api().move_to_nas(a, $("movePw").value);
     $("moveGo").disabled = false; $("moveGo").textContent = "开始搬";
     if (!r.ok) { $("moveErr").textContent = r.error; return; }
     nasDone(r); return;
@@ -471,6 +475,7 @@ async function doMove() {
   api().install_to_nas(a, u, pw, $("nasOtp").value.trim());
 }
 function nasDone(r) {
+  $("movePw").value = "";
   $("moveMask").classList.remove("show"); $("nasPw").value = ""; $("nasOtp").value = "";
   toast(`装好了！${r.devices} 台手机${r.apple_id ? "、Apple ID" : ""}、${r.installs} 个 App 已搬到 NAS。以后打开 ${r.url} 管理，电脑可以关机了`);
   api().open_url(r.url);

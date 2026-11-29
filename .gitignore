@@ -27,3 +27,7 @@ py/packaging/drivers/
 /target-linux-*/
 /dist/nas/
 /nas/.ctx-*/
+/nas/data/
+/nas/.env
+/nas/.env.*
+/nas/data-secondary/

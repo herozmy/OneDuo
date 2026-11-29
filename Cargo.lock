@@ -5733,6 +5733,7 @@ dependencies = [
  "env_logger",
  "futures",
  "goblin",
+ "hex",
  "idevice",
  "log",
  "plist",
@@ -5741,6 +5742,7 @@ dependencies = [
  "plume_store",
  "plume_utils",
  "rustls",
+ "sha2 0.11.0",
  "tokio",
 ]
 

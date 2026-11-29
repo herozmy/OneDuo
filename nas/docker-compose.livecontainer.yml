@@ -1,0 +1,6 @@
+# 在 install-fnos.sh 导入基础镜像、构建适配镜像后，与 docker-compose.yml 一起使用。
+services:
+  oneduo:
+    image: oneduo-nas:0.2.5-livecontainer
+    environment:
+      - ONETAP_LIVECONTAINER_SHA256=${ONETAP_LIVECONTAINER_SHA256:?请在 .env 填写官方二合一 IPA 的 SHA-256}
