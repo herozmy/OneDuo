@@ -1,0 +1,90 @@
+name: Build Windows desktop only
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Desktop release tag to build (Mac and Docker are not built)
+        required: true
+        default: desktop-v0.2.9-fnos.1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-desktop-${{ inputs.source_ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_RELEASE_DEBUG: '0'
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '2'
+      RUSTUP_TOOLCHAIN: '1.100.1'
+    steps:
+      - name: Validate source tag
+        shell: pwsh
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          if ($env:SOURCE_REF -notmatch '^desktop-v[0-9]+\.[0-9]+\.[0-9]+-fnos\.[0-9]+$') { throw 'Invalid desktop release tag' }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - name: Build and check signing component
+        shell: bash
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo build --release --locked -p plumesign
+          target/release/plumesign.exe sign --help
+      - name: Prepare verified Apple drivers
+        shell: pwsh
+        run: ./py/packaging/prepare_win_drivers.ps1
+      - name: Package unsigned Windows installer
+        shell: pwsh
+        run: ./py/packaging/build_win.ps1
+      - name: Check desktop dependencies and standalone startup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PYTHONPATH = Join-Path $pwd 'py'
+          & py/.venv/Scripts/python.exe -c "import ssl,paramiko,cryptography,bcrypt,nacl,webview; from app import fnosinstall; print('Windows SSH dependencies import OK')"
+          if ($LASTEXITCODE -ne 0) { throw 'Desktop dependency check failed' }
+          Remove-Item Env:PYTHONPATH
+          $env:ONETAP_DATA_DIR = Join-Path $env:RUNNER_TEMP 'oneduo-smoke'
+          New-Item -ItemType Directory -Force $env:ONETAP_DATA_DIR | Out-Null
+          $env:USBMUXD_SOCKET_ADDRESS = '127.0.0.1:1'
+          $process = Start-Process 'py/dist/一键签/一键签.exe' -PassThru
+          try {
+            Start-Sleep -Seconds 10
+            if ($process.HasExited) { throw "Desktop exited: $($process.ExitCode)" }
+            $log = Get-Content (Join-Path $env:ONETAP_DATA_DIR 'OneTapInstall.log') -Raw
+            if ($log -notmatch 'start 0\.' -or $log -match 'Traceback|ModuleNotFoundError') { throw 'Desktop startup log check failed' }
+          } finally {
+            if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
+          }
+      - name: Record source and checksums
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release-assets | Out-Null
+          $version = (Select-String -Path py/app/core.py -Pattern '^VERSION = "([^"]+)"').Matches[0].Groups[1].Value
+          $name = "OneDuo-$version-fnos.1-windows-x64-setup.exe"
+          Copy-Item "py/dist/OneDuo-$version-windows-x64-setup.exe" "release-assets/$name"
+          $info = @{ source_commit = (git rev-parse HEAD); version = $version; architecture = 'windows-x64'; build_method = 'GitHub Actions'; run_url = "https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"; signing = 'unsigned'; standalone_startup = 'passed'; python_dependencies = (& py/.venv/Scripts/python.exe -m pip freeze) }
+          $info | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 release-assets/windows-build-info.json
+          Get-ChildItem release-assets -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content -Encoding ascii release-assets/WINDOWS-SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: windows-desktop
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
