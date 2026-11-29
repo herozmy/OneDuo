@@ -1,0 +1,79 @@
+name: Sync fnOS images to Docker Hub
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 已推送至 GHCR 的飞牛版本
+        required: true
+        default: v0.2.8-fnos.1
+  workflow_call:
+    inputs:
+      release_tag:
+        required: true
+        type: string
+    secrets:
+      DOCKERHUB_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dockerhub-${{ inputs.release_tag }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+      DOCKERHUB_REPOSITORY: ${{ vars.DOCKERHUB_REPOSITORY }}
+    steps:
+      - name: Validate destination and credentials
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo '::error::Set Actions variable DOCKERHUB_USERNAME and secret DOCKERHUB_TOKEN (Read & Write). Do not put the token in source or workflow inputs.'
+            exit 1
+          fi
+          printf '%s\n' "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-fnos\.[0-9]+$'
+          repository="${DOCKERHUB_REPOSITORY:-$DOCKERHUB_USERNAME/oneduo}"
+          printf '%s\n' "$repository" | grep -Eq '^[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9_.-]*$'
+          echo "HUB_REPOSITORY=$repository" >> "$GITHUB_ENV"
+          echo "VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
+      - name: Install registry copy tool
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends skopeo
+      - name: Verify and pin the public multi-platform source
+        run: |
+          source="ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"
+          skopeo inspect --raw "docker://$source" > source.json
+          python3 -c "import json; m=json.load(open('source.json')); assert {(p['platform']['os'],p['platform']['architecture']) for p in m['manifests']} == {('linux','amd64'),('linux','arm64')}"
+          digest=$(skopeo manifest-digest source.json)
+          echo "SOURCE_IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}@$digest" >> "$GITHUB_ENV"
+          echo "SOURCE_DIGEST=$digest" >> "$GITHUB_ENV"
+      - name: Copy both architectures without rebuilding
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          umask 077
+          auth="$RUNNER_TEMP/dockerhub-auth.json"
+          printf '%s' "$DOCKERHUB_TOKEN" | skopeo login --authfile "$auth" --username "$DOCKERHUB_USERNAME" --password-stdin docker.io
+          skopeo copy --all --preserve-digests --authfile "$auth" \
+            "docker://$SOURCE_IMAGE" "docker://docker.io/$HUB_REPOSITORY:$VERSION"
+          skopeo copy --all --preserve-digests --authfile "$auth" \
+            "docker://docker.io/$HUB_REPOSITORY@$SOURCE_DIGEST" "docker://docker.io/$HUB_REPOSITORY:fnos"
+          for tag in "$VERSION" fnos; do
+            skopeo inspect --authfile "$auth" --raw "docker://docker.io/$HUB_REPOSITORY:$tag" > target.json
+            test "$(skopeo manifest-digest target.json)" = "$SOURCE_DIGEST"
+            python3 -c "import json; m=json.load(open('target.json')); assert {(p['platform']['os'],p['platform']['architecture']) for p in m['manifests']} == {('linux','amd64'),('linux','arm64')}"
+          done
+          printf 'Published `%s:%s` and `%s:fnos` (amd64 + arm64); manifest digest `%s` matches GHCR.\n' "$HUB_REPOSITORY" "$VERSION" "$HUB_REPOSITORY" "$SOURCE_DIGEST" >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove registry credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/dockerhub-auth.json"

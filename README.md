@@ -32,6 +32,8 @@ docker pull ghcr.io/herozmy/oneduo:0.2.8-fnos.1
 
 使用仓库的 Compose 时，在对应 `.env` 或 `.env.secondary` 将 `ONETAP_IMAGE` 设置为上述完整镜像地址，再执行对应项目的 `docker compose pull` 和 `up -d`。密码、二合一 IPA 摘要和数据挂载仍按 [NAS 文档](nas/README.md) 配置；已有部署先备份并保留原项目名、端口和数据路径，不能直接用默认配置替换。
 
+**Docker Hub**：另提供 [同步流程及凭据设置](nas/README.md#docker-hub-同步需配置发布凭据)。需配置 `DOCKERHUB_USERNAME` 变量和 `DOCKERHUB_TOKEN` 密钥；成功推送后使用 `<用户名>/oneduo:0.2.8-fnos.1` 或 `:fnos`。未配置凭据时不能把工作流当作已发布的 Docker Hub 镜像。
+
 为避免飞牛适配被上游包覆盖，本分支关闭了上游安装器的自身更新提示和自动更新；软件源与已安装 App 的更新不受影响。更新本分支请从本仓库 Releases 手动下载。
 
 ## 同系列项目

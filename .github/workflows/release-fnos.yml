@@ -183,3 +183,5 @@ jobs:
     uses: ./.github/workflows/publish-containers.yml
     with:
       release_tag: ${{ inputs.release_tag || github.ref_name }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}

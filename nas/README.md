@@ -32,6 +32,20 @@ docker compose -p oneduo -f docker-compose.yml up -d
 
 镜像推送复用 Release 中已校验的离线镜像，不重新编译应用；每个架构验证 SHA-256、版本、源码提交和平台后推送，再合并双架构清单。后续发布流程会自动调用 [容器发布流水线](https://github.com/herozmy/OneDuo/actions/workflows/publish-containers.yml)。
 
+### Docker Hub 同步（需配置发布凭据）
+
+Docker Hub 与 GHCR 的登录凭据不通用。仓库提供 [Docker Hub 同步流水线](https://github.com/herozmy/OneDuo/actions/workflows/publish-dockerhub.yml)，配置成功并执行推送后，镜像地址为 `<DockerHub用户名>/oneduo:0.2.8-fnos.1` 和 `:fnos`，同一标签包含 amd64 / arm64。**有工作流不等于镜像已在 Docker Hub 发布；以同步运行结果和实际仓库为准。**
+
+在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中设置：
+
+- **Variables**：`DOCKERHUB_USERNAME`，Docker Hub 登录用户名。
+- **Secrets**：`DOCKERHUB_TOKEN`，Docker Hub 的 Read & Write 访问令牌；不要发到聊天、提交到源码或填到工作流普通输入框。
+- 可选 **Variables**：`DOCKERHUB_REPOSITORY`，目标仓库，如 `组织名/oneduo`；不填则使用 `<用户名>/oneduo`。令牌须对该仓库有推送权限。
+
+在 Docker Hub 创建对应的 `oneduo` 仓库；需要免登录拉取时设为 Public。随后在 Actions 手动运行同步工作流，版本填 `v0.2.8-fnos.1`。流程会固定 GHCR 源清单摘要，完整复制两个架构，不重新编译；推送后验证两个目标标签与源镜像的摘要一致。配置好用户名变量后，后续 GHCR 发布成功会自动调用同步；失败不会影响已发布的 GHCR 镜像或 NAS 上正在运行的服务。
+
+同步成功后，可将部署文件的 `ONETAP_IMAGE` 改为该 Docker Hub 镜像地址，其余密码、数据挂载和手机配对配置保持不变。预发布版不自动推送 `latest`。
+
 ### 预编译离线适配版
 
 在 [本仓库 Releases](https://github.com/herozmy/OneDuo/releases) 下载 `oneduo-fnos-deploy.zip`，解压到持久目录，运行：
